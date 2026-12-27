@@ -11,35 +11,6 @@
 </head>
 
 <body>
-    <section class="auth-screen" id="authScreen" hidden>
-        <div class="auth-card">
-            <a class="brand auth-brand" href="#" aria-label="Minha lista, início">
-                <img class="brand-icon" src="app-icon.svg" alt="">
-                <span><strong>Minha lista</strong><small>organize o que importa</small></span>
-            </a>
-            <div class="auth-heading">
-                <p class="eyebrow">Seu espaço pessoal</p>
-                <h1 id="authTitle">Entrar na sua conta</h1>
-                <p id="authSubtitle">Acesse suas tarefas, cronograma e finanças de qualquer dispositivo.</p>
-            </div>
-            <form id="authForm">
-                <label class="field-label" for="authEmail">E-mail</label>
-                <input class="field-input" id="authEmail" type="email" autocomplete="email" required>
-                <label class="field-label" for="authPassword">Senha</label>
-                <input class="field-input" id="authPassword" type="password" autocomplete="current-password" minlength="6" required>
-                <button class="primary-button auth-submit" id="authSubmit" type="submit">Entrar</button>
-            </form>
-            <div class="auth-divider"><span>ou</span></div>
-            <button class="google-button" id="googleAuth" type="button"><span class="google-mark" aria-hidden="true">G</span>Continuar com Google</button>
-            <p class="auth-message" id="authMessage" role="alert"></p>
-            <div class="auth-links">
-                <button class="text-button" id="toggleAuthMode" type="button">Criar uma conta</button>
-                <button class="text-button" id="forgotPassword" type="button">Esqueci minha senha</button>
-            </div>
-            <button class="text-button resend-confirmation" id="resendConfirmation" type="button">Reenviar confirmação por e-mail</button>
-            <p class="auth-setup" id="authSetup" hidden>Configure o Supabase em <strong>supabase-config.js</strong> para ativar o login.</p>
-        </div>
-    </section>
     <div class="app-shell">
         <aside class="sidebar" aria-label="Navegação da lista">
             <a class="brand" href="#" aria-label="Minha lista, início">
@@ -97,11 +68,19 @@
                     </div>
                     <small id="progressMessage">Nenhuma tarefa concluída ainda.</small>
                 </div>
+                <div class="backup-box">
+                    <span class="eyebrow">Seus dados</span>
+                    <small id="storageStatus">Salvo automaticamente neste navegador.</small>
+                    <div class="backup-actions">
+                        <button class="secondary-button backup-btn" id="exportBackup" type="button">Salvar backup</button>
+                        <button class="secondary-button backup-btn" id="importBackup" type="button">Restaurar</button>
+                    </div>
+                    <input id="importBackupInput" type="file" accept="application/json,.json" hidden>
+                </div>
                 <button class="theme-toggle" id="themeToggle" type="button" aria-label="Ativar modo escuro">
                     <span class="theme-icon" aria-hidden="true">◐</span>
                     <span>Alternar tema</span>
                 </button>
-                <button class="theme-toggle" id="logoutButton" type="button" hidden>Sair da conta</button>
             </div>
         </aside>
 
@@ -426,8 +405,6 @@
     </div>
 
     <div class="toast" id="notification" role="status" aria-live="polite"></div>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="supabase-config.js"></script>
     <script src="script.js"></script>
 </body>
 

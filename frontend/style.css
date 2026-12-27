@@ -379,6 +379,33 @@ select:focus-visible {
     font-size: 11px;
 }
 
+.backup-box {
+    display: grid;
+    gap: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg);
+}
+
+.backup-box small {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+}
+
+.backup-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.backup-btn {
+    min-height: 30px;
+    padding: 0 8px;
+    font-size: 11px;
+}
+
 .theme-toggle {
     display: flex;
     align-items: center;
@@ -1350,10 +1377,19 @@ textarea.field-input {
 
     .sidebar-footer {
         display: grid;
+        gap: 8px;
         margin-top: 10px;
     }
 
     .completion-summary {
+        display: none;
+    }
+
+    .backup-box {
+        padding: 9px 10px;
+    }
+
+    .backup-box .eyebrow {
         display: none;
     }
 

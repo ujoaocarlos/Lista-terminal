@@ -73,7 +73,9 @@ const elements = {
     scheduleDayTabs: document.getElementById("scheduleDayTabs"),
     scheduleBoard: document.getElementById("scheduleBoard"),
     scheduleCsCutoff: document.getElementById("scheduleCsCutoff"),
-    scheduleNavCount: document.getElementById("scheduleNavCount")
+    scheduleNavCount: document.getElementById("scheduleNavCount"),
+    storageStatus: document.getElementById("storageStatus"),
+    importBackupInput: document.getElementById("importBackupInput")
 };
 
 const counts = {
@@ -85,28 +87,6 @@ const counts = {
     todayTotal: document.getElementById("todayTotal"),
     done: document.getElementById("doneTotal")
 };
-
-const authElements = {
-    screen: document.getElementById("authScreen"),
-    form: document.getElementById("authForm"),
-    title: document.getElementById("authTitle"),
-    subtitle: document.getElementById("authSubtitle"),
-    email: document.getElementById("authEmail"),
-    password: document.getElementById("authPassword"),
-    submit: document.getElementById("authSubmit"),
-    message: document.getElementById("authMessage"),
-    toggle: document.getElementById("toggleAuthMode"),
-    forgot: document.getElementById("forgotPassword"),
-    resend: document.getElementById("resendConfirmation"),
-    setup: document.getElementById("authSetup"),
-    logout: document.getElementById("logoutButton"),
-    google: document.getElementById("googleAuth")
-};
-
-const supabaseConfig = window.SUPABASE_CONFIG || {};
-const hasSupabaseConfig = Boolean(window.supabase && supabaseConfig.url && supabaseConfig.anonKey && !supabaseConfig.url.startsWith("COLE_"));
-const supabaseClient = hasSupabaseConfig ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey) : null;
-const authRedirectUrl = supabaseConfig.siteUrl || `${window.location.origin}${window.location.pathname}`;
 
 const SCHEDULE_DAYS = [
     { id: "seg", short: "Seg", name: "Segunda-feira", jsDay: 1, group: "workweek", subtitle: "Expediente 07:30–18h · Treino A" },
@@ -147,7 +127,8 @@ const DEFAULT_POS_NAMES = {
     pos3: "Pós 3: Programação"
 };
 
-let activeUserId = null;
+migrateLegacyScopedData();
+
 let tasks = loadTasks();
 let transactions = loadTransactions();
 let budgets = loadBudgets();
@@ -166,7 +147,7 @@ initializeEvents();
 render();
 renderFinance();
 renderSchedule();
-initializeAuth();
+updateStorageStatus(false);
 
 function loadTasks() {
     try {
@@ -263,12 +244,9 @@ function initializeEvents() {
     elements.transactionTypeFilter.addEventListener("change", renderFinance);
     document.getElementById("saveBudget").addEventListener("click", saveBudget);
     document.getElementById("exportFinance").addEventListener("click", exportFinance);
-    authElements.form.addEventListener("submit", handleAuthSubmit);
-    authElements.toggle.addEventListener("click", toggleAuthMode);
-    authElements.forgot.addEventListener("click", sendPasswordReset);
-    authElements.resend.addEventListener("click", resendConfirmation);
-    authElements.google.addEventListener("click", signInWithGoogle);
-    authElements.logout.addEventListener("click", logout);
+    document.getElementById("exportBackup").addEventListener("click", exportBackup);
+    document.getElementById("importBackup").addEventListener("click", () => elements.importBackupInput?.click());
+    elements.importBackupInput?.addEventListener("change", importBackupFile);
 
     document.querySelectorAll("[data-schedule-mode]").forEach((button) => {
         button.addEventListener("click", () => setScheduleMode(button.dataset.scheduleMode));
@@ -297,160 +275,105 @@ function initializeEvents() {
     });
 }
 
-async function initializeAuth() {
-    if (!supabaseClient) return;
-    authElements.screen.hidden = false;
-    document.querySelector(".app-shell").hidden = true;
-    authElements.setup.hidden = true;
-    const { data } = await supabaseClient.auth.getSession();
-    updateAuthState(data.session);
-    supabaseClient.auth.onAuthStateChange((_event, session) => updateAuthState(session));
-}
-
-function updateAuthState(session) {
-    const isAuthenticated = Boolean(session);
-    const nextUserId = session?.user?.id || null;
-    const userChanged = activeUserId !== nextUserId;
-    activeUserId = nextUserId;
-    authElements.screen.hidden = isAuthenticated;
-    document.querySelector(".app-shell").hidden = !isAuthenticated;
-    authElements.logout.hidden = !isAuthenticated;
-    if (isAuthenticated) {
-        authElements.email.value = "";
-        authElements.password.value = "";
-    }
-    if (userChanged) {
-        tasks = loadTasks();
-        transactions = loadTransactions();
-        budgets = loadBudgets();
-        scheduleState = loadScheduleState();
-        render();
-        renderFinance();
-        renderSchedule();
+function migrateLegacyScopedData() {
+    const keys = ["tarefas", "financas-pessoais", "orcamentos-pessoais", "cronograma-semanal"];
+    try {
+        keys.forEach((baseKey) => {
+            if (localStorage.getItem(baseKey)) return;
+            for (let i = 0; i < localStorage.length; i += 1) {
+                const key = localStorage.key(i);
+                if (key && key.startsWith(`${baseKey}:`)) {
+                    const value = localStorage.getItem(key);
+                    if (value) {
+                        localStorage.setItem(baseKey, value);
+                        break;
+                    }
+                }
+            }
+        });
+    } catch {
+        // Ignore storage access errors
     }
 }
 
-async function handleAuthSubmit(event) {
-    event.preventDefault();
-    if (!supabaseClient) {
-        showAuthMessage("Configure o Supabase em supabase-config.js antes de entrar.");
-        authElements.setup.hidden = false;
+function updateStorageStatus(justSaved = true) {
+    if (!elements.storageStatus) return;
+    if (justSaved) {
+        const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        elements.storageStatus.textContent = `Salvo automaticamente às ${now}.`;
         return;
     }
-    setAuthBusy(true);
-    const email = authElements.email.value.trim();
-    const password = authElements.password.value;
-    const result = authMode === "login"
-        ? await supabaseClient.auth.signInWithPassword({ email, password })
-        : await supabaseClient.auth.signUp({ email, password, options: { emailRedirectTo: authRedirectUrl } });
-    setAuthBusy(false);
-    if (result.error) {
-        showAuthMessage(formatAuthError(result.error));
-        return;
-    }
-    if (authMode === "signup" && !result.data.session) {
-        showAuthMessage("Conta criada. Confirme seu e-mail pelo link enviado pelo Supabase e depois entre.", "success");
-        return;
-    }
-    showAuthMessage("Login realizado.", "success");
+    elements.storageStatus.textContent = "Salvo automaticamente neste navegador.";
 }
 
-let authMode = "login";
-
-function toggleAuthMode() {
-    authMode = authMode === "login" ? "signup" : "login";
-    const isSignup = authMode === "signup";
-    authElements.title.textContent = isSignup ? "Criar sua conta" : "Entrar na sua conta";
-    authElements.subtitle.textContent = isSignup ? "Crie seu espaço pessoal para sincronizar seus dados." : "Acesse suas tarefas, cronograma e finanças de qualquer dispositivo.";
-    authElements.submit.textContent = isSignup ? "Criar conta" : "Entrar";
-    authElements.toggle.textContent = isSignup ? "Já tenho uma conta" : "Criar uma conta";
-    authElements.forgot.hidden = isSignup;
-    showAuthMessage("");
+function exportBackup() {
+    const payload = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        theme: elements.body.dataset.theme || "light",
+        tasks,
+        transactions,
+        budgets,
+        schedule: scheduleState
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `minha-lista-backup-${todayKey()}.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    showToast("Backup baixado com sucesso.");
 }
 
-async function sendPasswordReset() {
-    if (!supabaseClient) {
-        showAuthMessage("Configure o Supabase antes de recuperar sua senha.");
-        return;
-    }
-    const email = authElements.email.value.trim();
-    if (!email) {
-        showAuthMessage("Informe seu e-mail para receber o link de recuperação.");
-        authElements.email.focus();
-        return;
-    }
-    const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo: authRedirectUrl });
-    showAuthMessage(error ? formatAuthError(error) : "Confira seu e-mail para redefinir a senha.", error ? "" : "success");
-}
+function importBackupFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
 
-async function resendConfirmation() {
-    if (!supabaseClient) {
-        showAuthMessage("Configure o Supabase antes de reenviar a confirmação.");
-        return;
-    }
-    const email = authElements.email.value.trim();
-    if (!email) {
-        showAuthMessage("Informe seu e-mail para reenviar a confirmação.");
-        authElements.email.focus();
-        return;
-    }
-    const { error } = await supabaseClient.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo: authRedirectUrl }
-    });
-    showAuthMessage(error ? formatAuthError(error) : "Novo link enviado. Verifique também a pasta de spam.", error ? "" : "success");
-}
+    const reader = new FileReader();
+    reader.onload = () => {
+        try {
+            const data = JSON.parse(String(reader.result || "{}"));
+            if (!data || typeof data !== "object") throw new Error("Formato inválido");
 
-function formatAuthError(error) {
-    const message = `${error?.message || ""} ${error?.code || ""}`.toLowerCase();
-    if (message.includes("email not confirmed")) {
-        return "Seu e-mail ainda não foi confirmado. Abra a mensagem do Supabase e clique no link antes de entrar.";
-    }
-    if (message.includes("invalid login credentials")) {
-        return "E-mail ou senha incorretos. Confira os dados ou use 'Esqueci minha senha'.";
-    }
-    if (message.includes("user already registered")) {
-        return "Este e-mail já possui uma conta. Volte para Entrar ou use 'Esqueci minha senha'.";
-    }
-    if (message.includes("rate limit")) {
-        return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
-    }
-    if (message.includes("redirect") || message.includes("origin")) {
-        return "A URL deste site ainda não está autorizada no Supabase. Confira Authentication > URL Configuration.";
-    }
-    return error?.message || "Não foi possível concluir a autenticação.";
-}
+            if (Array.isArray(data.tasks)) {
+                tasks = data.tasks.map(normalizeTask);
+                localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
+            }
+            if (Array.isArray(data.transactions)) {
+                transactions = data.transactions.map((item) => ({
+                    id: item.id || Date.now() + Math.random(),
+                    description: item.description || "Sem descrição",
+                    amount: Number(item.amount) || 0,
+                    type: item.type === "income" ? "income" : "expense",
+                    date: item.date || todayKey(),
+                    category: item.category || "Outros",
+                    payment: item.payment || ""
+                }));
+                localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
+            }
+            if (data.budgets && typeof data.budgets === "object") {
+                budgets = data.budgets;
+                localStorage.setItem(storageKey("orcamentos-pessoais"), JSON.stringify(budgets));
+            }
+            if (data.schedule && typeof data.schedule === "object") {
+                localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(data.schedule));
+                scheduleState = loadScheduleState();
+            }
+            if (data.theme === "dark" || data.theme === "light") {
+                setTheme(data.theme);
+            }
 
-async function signInWithGoogle() {
-    if (!supabaseClient) {
-        showAuthMessage("Configure o Supabase antes de entrar com o Google.");
-        authElements.setup.hidden = false;
-        return;
-    }
-    authElements.google.disabled = true;
-    const { error } = await supabaseClient.auth.signInWithOAuth({
-        provider: "google",
-        options: { redirectTo: authRedirectUrl }
-    });
-    if (error) {
-        authElements.google.disabled = false;
-        showAuthMessage(formatAuthError(error));
-    }
-}
-
-async function logout() {
-    if (supabaseClient) await supabaseClient.auth.signOut();
-}
-
-function setAuthBusy(isBusy) {
-    authElements.submit.disabled = isBusy;
-    authElements.submit.textContent = isBusy ? "Aguarde..." : authMode === "login" ? "Entrar" : "Criar conta";
-}
-
-function showAuthMessage(message, type = "") {
-    authElements.message.textContent = message;
-    authElements.message.dataset.type = type;
+            render();
+            renderFinance();
+            renderSchedule();
+            updateStorageStatus(true);
+            showToast("Backup restaurado com sucesso.");
+        } catch {
+            showToast("Arquivo de backup inválido.");
+        }
+    };
+    reader.readAsText(file);
 }
 
 function switchView(view) {
@@ -735,10 +658,11 @@ function clearCompleted() {
 
 function persistTasks() {
     localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
+    updateStorageStatus(true);
 }
 
 function storageKey(name) {
-    return activeUserId ? `${name}:${activeUserId}` : name;
+    return name;
 }
 
 function parseTags(value) {
@@ -911,6 +835,7 @@ function saveTransaction(event) {
     if (!transaction.description || !transaction.amount || transaction.amount < 0) return;
     transactions.push(transaction);
     localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
+    updateStorageStatus(true);
     closeFinanceModal();
     renderFinance();
     showToast("Lançamento salvo.");
@@ -921,6 +846,7 @@ function deleteTransaction(id) {
     if (!transaction || !confirm(`Excluir “${transaction.description}”?`)) return;
     transactions = transactions.filter((item) => String(item.id) !== String(id));
     localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
+    updateStorageStatus(true);
     renderFinance();
     showToast("Lançamento excluído.");
 }
@@ -934,6 +860,7 @@ function saveBudget() {
         budgets[month] = value;
     }
     localStorage.setItem(storageKey("orcamentos-pessoais"), JSON.stringify(budgets));
+    updateStorageStatus(true);
     renderFinance();
     showToast("Orçamento atualizado.");
 }
@@ -1198,6 +1125,7 @@ function loadScheduleState() {
 
 function persistScheduleState() {
     localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(scheduleState));
+    updateStorageStatus(true);
 }
 
 function calcDurationMinutes(start, end) {
