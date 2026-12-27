@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f5f5f2">
     <link rel="icon" type="image/svg+xml" href="app-icon.svg?v=2">
     <title>Minha lista | Tarefas</title>
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 
 <body>
@@ -80,7 +80,7 @@
                     <small id="storageStatus">Salvo automaticamente neste navegador.</small>
                     <button class="secondary-button cloud-open-btn" id="openCloudModal" type="button">Sincronizar na nuvem</button>
                     <div class="backup-actions">
-                        <button class="secondary-button backup-btn" id="exportBackup" type="button">Backup JSON</button>
+                        <button class="secondary-button backup-btn" id="exportBackup" type="button">Exportar</button>
                         <button class="secondary-button backup-btn" id="importBackup" type="button">Restaurar</button>
                     </div>
                     <input id="importBackupInput" type="file" accept="application/json,.json" hidden>
@@ -553,7 +553,7 @@
     </div>
 
     <div class="toast" id="notification" role="status" aria-live="polite"></div>
-    <script src="script.js"></script>
+    <script src="script.js?v=3"></script>
 </body>
 
 </html>
