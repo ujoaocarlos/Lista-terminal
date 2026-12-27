@@ -128,9 +128,9 @@ const SCHEDULE_DAYS = [
     { id: "ter", short: "Ter", name: "Terça-feira", jsDay: 2, group: "workweek", subtitle: "Expediente 07:30–18h · Treino B" },
     { id: "qua", short: "Qua", name: "Quarta-feira", jsDay: 3, group: "workweek", subtitle: "Descanso da academia · +Jogos" },
     { id: "qui", short: "Qui", name: "Quinta-feira", jsDay: 4, group: "workweek", subtitle: "Expediente 07:30–18h · Treino C" },
-    { id: "sex", short: "Sex", name: "Sexta-feira", jsDay: 5, group: "weekend", subtitle: "Trabalho até 12h · Pôr do sol (início do sábado)" },
+    { id: "sex", short: "Sex", name: "Sexta-feira", jsDay: 5, group: "weekend", subtitle: "Trabalho 12h · Academia até 16h · Pôr do sol" },
     { id: "sab", short: "Sáb", name: "Sábado", jsDay: 6, group: "weekend", subtitle: "Culto 09h–12h · Guarda até o pôr do sol · Noite livre" },
-    { id: "dom", short: "Dom", name: "Domingo", jsDay: 0, group: "weekend", subtitle: "Full Stack + 5º treino manhã · Jogos à tarde" }
+    { id: "dom", short: "Dom", name: "Domingo", jsDay: 0, group: "weekend", subtitle: "Full Stack manhã · Jogos tarde · Academia 19h–20h15" }
 ];
 
 const SCHEDULE_CATEGORIES = {
@@ -184,7 +184,7 @@ const DEFAULT_POS_NAMES = {
     pos3: "Engenharia de Software"
 };
 
-const SCHEDULE_SCHEMA_VERSION = 3;
+const SCHEDULE_SCHEMA_VERSION = 4;
 const CLOUD_CONFIG_KEY = "minha-lista-cloud-config";
 const DATA_META_KEY = "minha-lista-meta";
 const CLOUD_GIST_FILENAME = "minha-lista-dados.json";
@@ -1218,11 +1218,11 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "sex-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Gratidão pela semana concluída" },
                 { id: "sex-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Preparo para o meio expediente" },
                 { id: "sex-3", start: "07:30", end: "12:00", cat: "trabalho", title: "Trabalho (Meio Período)", desc: "Expediente encerra ao meio-dia" },
-                { id: "sex-4", start: "12:00", end: "13:00", cat: "rotina", title: "Almoço & Descanso", desc: "Almoço tranquilo pós-expediente" },
-                { id: "sex-5", start: "13:00", end: "14:45", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades de PHP/Java" },
-                { id: "sex-6", start: "14:45", end: "15:10", cat: "rotina", title: "Café / Pré-treino", desc: "Pausa rápida antes de treinar" },
-                { id: "sex-7", start: "15:10", end: "16:25", cat: "academia", title: "Academia — Treino D", desc: "4º treino concluído bem antes do pôr do sol" },
-                { id: "sex-8", start: "16:25", end: "17:40", cat: "rotina", title: "Banho & Preparo do Sábado", desc: "Deixar tudo pronto e tranquilo antes do pôr do sol" },
+                { id: "sex-4", start: "12:00", end: "12:55", cat: "rotina", title: "Almoço & Descanso", desc: "Almoço tranquilo pós-expediente" },
+                { id: "sex-5", start: "12:55", end: "14:40", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades de PHP/Java" },
+                { id: "sex-6", start: "14:40", end: "15:00", cat: "rotina", title: "Pré-treino & Deslocamento", desc: "Sair no horário para aproveitar a academia antes de fechar" },
+                { id: "sex-7", start: "15:00", end: "16:00", cat: "academia", title: "Academia — Treino D", desc: "4º treino (sexta com horário reduzido até 16h; à noite não abre)" },
+                { id: "sex-8", start: "16:00", end: "17:40", cat: "rotina", title: "Banho & Preparo do Sábado", desc: "Deixar tudo pronto e tranquilo antes do pôr do sol" },
                 { id: "sex-9", start: "17:40", end: "18:20", cat: "meditacao", title: "Culto de Pôr do Sol (Início do Sábado)", desc: "Recepção do sábado no pôr do sol · ajuste o horário conforme a estação" },
                 { id: "sex-10", start: "18:20", end: "22:30", cat: "lazer", title: "Noite de Sábado — Deus & Família", desc: "Guarda do sábado em paz, família e descanso (sem estudos, academia ou jogos)" }
             ],
@@ -1233,18 +1233,19 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "sab-4", start: "12:00", end: "14:00", cat: "lazer", title: "Almoço em Família", desc: "Almoço especial e convivência sem pressa" },
                 { id: "sab-5", start: "14:00", end: "17:40", cat: "lazer", title: "Tarde de Sábado — Deus & Família", desc: "Tempo de qualidade com Deus e família até o pôr do sol (sem estudos e sem jogos)" },
                 { id: "sab-6", start: "17:40", end: "18:15", cat: "meditacao", title: "Culto de Pôr do Sol (Fim do Sábado)", desc: "Gratidão e encerramento da guarda do sábado" },
-                { id: "sab-7", start: "18:15", end: "23:00", cat: "lazer", title: "Noite Livre — Academia, Estudos ou Jogos", desc: "Após o pôr do sol: livre para treinar, adiantar estudos ou jogar" }
+                { id: "sab-7", start: "18:15", end: "23:00", cat: "lazer", title: "Noite Livre — Academia (19h–21h), Estudos ou Jogos", desc: "Após o pôr do sol: livre para treinar (academia 19h–21h), estudar ou jogar" }
             ],
             dom: [
                 { id: "dom-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
                 { id: "dom-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila sem pressa" },
                 { id: "dom-3", start: "09:30", end: "11:15", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos práticos e revisões de Full Stack" },
-                { id: "dom-4", start: "11:15", end: "12:30", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana (fecha a meta de estudos e treinos)" },
-                { id: "dom-5", start: "12:30", end: "14:00", cat: "rotina", title: "Banho & Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "dom-6", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
-                { id: "dom-7", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila para segunda" },
-                { id: "dom-8", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
-                { id: "dom-9", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+                { id: "dom-4", start: "11:15", end: "14:00", cat: "rotina", title: "Almoço de Domingo & Descanso", desc: "Almoço calmo em família e descanso" },
+                { id: "dom-5", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
+                { id: "dom-6", start: "18:00", end: "19:00", cat: "rotina", title: "Lanche, Pré-treino & Preparo da Semana", desc: "Organizar roupas/marmitas e se preparar para a academia" },
+                { id: "dom-7", start: "19:00", end: "20:15", cat: "academia", title: "Academia — Treino E", desc: "5º treino no horário de fim de semana (19h às 21h)" },
+                { id: "dom-8", start: "20:15", end: "21:00", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino e descanso" },
+                { id: "dom-9", start: "21:00", end: "21:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "dom-10", start: "21:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
             ]
         },
         presencial: {
@@ -1256,8 +1257,8 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-seg-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento → Academia", desc: "Ir direto evita perder o embalo em casa" },
                 { id: "p-seg-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino A", desc: "Treino objetivo e intenso de 60 min" },
                 { id: "p-seg-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Refeição prática pós-treino" },
-                { id: "p-seg-8", start: "20:05", end: "21:15", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações" },
-                { id: "p-seg-9", start: "21:15", end: "22:35", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "CS2 ou outros jogos (evitar fila nova após 21:55)" },
+                { id: "p-seg-8", start: "20:05", end: "21:20", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações" },
+                { id: "p-seg-9", start: "21:20", end: "22:35", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "CS2 ou outros jogos (evitar fila nova após 21:55)" },
                 { id: "p-seg-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 (~6h45 de sono)" }
             ],
             ter: [
@@ -1301,11 +1302,11 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-sex-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
                 { id: "p-sex-4", start: "07:30", end: "12:00", cat: "trabalho", title: "Trabalho (Meio Período)", desc: "Saída ao meio-dia" },
                 { id: "p-sex-5", start: "12:00", end: "12:30", cat: "rotina", title: "Deslocamento (Volta)", desc: "Retorno para casa" },
-                { id: "p-sex-6", start: "12:30", end: "13:20", cat: "rotina", title: "Almoço & Descanso", desc: "Almoço tranquilo pós-expediente" },
-                { id: "p-sex-7", start: "13:20", end: "15:10", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades em PHP/Java" },
-                { id: "p-sex-8", start: "15:10", end: "15:30", cat: "rotina", title: "Café / Pré-treino", desc: "Transição rápida para o treino" },
-                { id: "p-sex-9", start: "15:30", end: "16:40", cat: "academia", title: "Academia — Treino D", desc: "4º treino finalizado antes do pôr do sol" },
-                { id: "p-sex-10", start: "16:40", end: "17:40", cat: "rotina", title: "Banho & Preparo do Sábado", desc: "Organização e preparo tranquilo para o sábado" },
+                { id: "p-sex-6", start: "12:30", end: "13:05", cat: "rotina", title: "Almoço", desc: "Almoço prático pós-expediente" },
+                { id: "p-sex-7", start: "13:05", end: "14:50", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades em PHP/Java" },
+                { id: "p-sex-8", start: "14:50", end: "15:00", cat: "rotina", title: "Pré-treino & Saída", desc: "Ir para a academia antes do fechamento às 16h" },
+                { id: "p-sex-9", start: "15:00", end: "16:00", cat: "academia", title: "Academia — Treino D", desc: "4º treino (sexta com horário reduzido até 16h; à noite não abre)" },
+                { id: "p-sex-10", start: "16:00", end: "17:40", cat: "rotina", title: "Banho & Preparo do Sábado", desc: "Organização e preparo tranquilo para o sábado" },
                 { id: "p-sex-11", start: "17:40", end: "18:20", cat: "meditacao", title: "Culto de Pôr do Sol (Início do Sábado)", desc: "Recepção do sábado no pôr do sol · ajuste o horário conforme a estação" },
                 { id: "p-sex-12", start: "18:20", end: "22:30", cat: "lazer", title: "Noite de Sábado — Deus & Família", desc: "Guarda do sábado em paz, família e descanso (sem estudos, academia ou jogos)" }
             ],
@@ -1316,18 +1317,19 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-sab-4", start: "12:00", end: "14:00", cat: "lazer", title: "Almoço em Família", desc: "Almoço especial e convivência sem pressa" },
                 { id: "p-sab-5", start: "14:00", end: "17:40", cat: "lazer", title: "Tarde de Sábado — Deus & Família", desc: "Tempo de qualidade com Deus e família até o pôr do sol (sem estudos e sem jogos)" },
                 { id: "p-sab-6", start: "17:40", end: "18:15", cat: "meditacao", title: "Culto de Pôr do Sol (Fim do Sábado)", desc: "Gratidão e encerramento da guarda do sábado" },
-                { id: "p-sab-7", start: "18:15", end: "23:00", cat: "lazer", title: "Noite Livre — Academia, Estudos ou Jogos", desc: "Após o pôr do sol: livre para treinar, adiantar estudos ou jogar" }
+                { id: "p-sab-7", start: "18:15", end: "23:00", cat: "lazer", title: "Noite Livre — Academia (19h–21h), Estudos ou Jogos", desc: "Após o pôr do sol: livre para treinar (academia 19h–21h), estudar ou jogar" }
             ],
             dom: [
                 { id: "p-dom-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
                 { id: "p-dom-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila sem pressa" },
                 { id: "p-dom-3", start: "09:30", end: "11:20", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos e revisão de Full Stack" },
-                { id: "p-dom-4", start: "11:20", end: "12:35", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana concluído" },
-                { id: "p-dom-5", start: "12:35", end: "14:00", cat: "rotina", title: "Banho & Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "p-dom-6", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
-                { id: "p-dom-7", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila para segunda" },
-                { id: "p-dom-8", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
-                { id: "p-dom-9", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+                { id: "p-dom-4", start: "11:20", end: "14:00", cat: "rotina", title: "Almoço de Domingo & Descanso", desc: "Almoço calmo em família e descanso" },
+                { id: "p-dom-5", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
+                { id: "p-dom-6", start: "18:00", end: "19:00", cat: "rotina", title: "Lanche, Pré-treino & Preparo da Semana", desc: "Organizar roupas/marmitas e se preparar para a academia" },
+                { id: "p-dom-7", start: "19:00", end: "20:15", cat: "academia", title: "Academia — Treino E", desc: "5º treino no horário de fim de semana (19h às 21h)" },
+                { id: "p-dom-8", start: "20:15", end: "21:00", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino e descanso" },
+                { id: "p-dom-9", start: "21:00", end: "21:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "p-dom-10", start: "21:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
             ]
         }
     };
@@ -1383,6 +1385,7 @@ function loadScheduleState() {
             plans.home.sex = applyCustomGamesLabel(defaultPlans.home.sex);
             plans.home.sab = applyCustomGamesLabel(defaultPlans.home.sab);
             plans.home.dom = applyCustomGamesLabel(defaultPlans.home.dom);
+            plans.presencial.seg = applyCustomGamesLabel(defaultPlans.presencial.seg);
             plans.presencial.sex = applyCustomGamesLabel(defaultPlans.presencial.sex);
             plans.presencial.sab = applyCustomGamesLabel(defaultPlans.presencial.sab);
             plans.presencial.dom = applyCustomGamesLabel(defaultPlans.presencial.dom);
