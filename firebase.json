@@ -1,0 +1,28 @@
+{
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Minha Lista",
+        "supportEmail": "ujoaocarlos12@gmail.com",
+        "authorizedRedirectUris": [
+          "https://minha-lista-ujoao.firebaseapp.com/__/auth/handler",
+          "https://minha-lista-ujoao.web.app/__/auth/handler",
+          "https://ujoaocarlos.github.io/Lista-terminal/"
+        ]
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "location": "southamerica-east1"
+  },
+  "hosting": {
+    "public": "frontend",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

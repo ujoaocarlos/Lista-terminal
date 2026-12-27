@@ -98,16 +98,13 @@ const elements = {
     storageStatus: document.getElementById("storageStatus"),
     cloudStatusPill: document.getElementById("cloudStatusPill"),
     importBackupInput: document.getElementById("importBackupInput"),
-    cloudModal: document.getElementById("cloudModal"),
-    cloudForm: document.getElementById("cloudForm"),
-    cloudModalStatus: document.getElementById("cloudModalStatus"),
-    cloudModalStatusTitle: document.getElementById("cloudModalStatusTitle"),
-    cloudModalStatusDesc: document.getElementById("cloudModalStatusDesc"),
-    cloudTokenInput: document.getElementById("cloudTokenInput"),
-    cloudGistIdInput: document.getElementById("cloudGistIdInput"),
-    cloudMessage: document.getElementById("cloudMessage"),
-    cloudConnectedActions: document.getElementById("cloudConnectedActions"),
-    cloudConnectSubmit: document.getElementById("cloudConnectSubmit"),
+    googleSignInBtn: document.getElementById("googleSignInBtn"),
+    googleSignOutBtn: document.getElementById("googleSignOutBtn"),
+    googleUserRow: document.getElementById("googleUserRow"),
+    googleUserAvatar: document.getElementById("googleUserAvatar"),
+    googleUserName: document.getElementById("googleUserName"),
+    googleUserEmail: document.getElementById("googleUserEmail"),
+    googleAnalyticsBtn: document.getElementById("googleAnalyticsBtn"),
     categoryModal: document.getElementById("categoryModal"),
     categoryForm: document.getElementById("categoryForm"),
     categoryEditorGrid: document.getElementById("categoryEditorGrid")
@@ -185,10 +182,7 @@ const DEFAULT_POS_NAMES = {
 };
 
 const SCHEDULE_SCHEMA_VERSION = 4;
-const CLOUD_CONFIG_KEY = "minha-lista-cloud-config";
 const DATA_META_KEY = "minha-lista-meta";
-const CLOUD_GIST_FILENAME = "minha-lista-dados.json";
-const CLOUD_GIST_DESCRIPTION = "Minha lista — dados sincronizados na nuvem";
 
 const ANALYTICS_CAT_COLORS = {
     meditacao: "var(--cat-meditacao)",
@@ -209,7 +203,8 @@ let transactions = loadTransactions();
 let budgets = loadBudgets();
 let scheduleState = loadScheduleState();
 let weeklyHistory = loadWeeklyHistory();
-let cloudConfig = loadCloudConfig();
+let googleCloudUser = null;
+let googleLastSyncAt = "";
 let currentFilter = "today";
 let currentView = "tasks";
 let editingTaskId = null;
@@ -220,7 +215,6 @@ let cloudSyncTimer = null;
 let cloudSyncInFlight = false;
 let cloudDirty = false;
 let cloudPendingPush = false;
-let lastVisibilityCheck = Date.now();
 let lastFocusedElement = null;
 
 initializeTheme();
@@ -233,7 +227,7 @@ renderSchedule();
 renderAnalytics();
 updateCloudBadge();
 updateStorageStatus(false);
-initializeCloudSync();
+initializeGoogleCloud();
 
 function loadTasks() {
     try {
@@ -316,7 +310,6 @@ function initializeEvents() {
         if (event.key === "Escape" && !elements.financeModal.hidden) closeFinanceModal();
         if (event.key === "Escape" && !elements.scheduleModal.hidden) closeScheduleModal();
         if (event.key === "Escape" && !elements.categoryModal.hidden) closeCategoryModal();
-        if (event.key === "Escape" && !elements.cloudModal.hidden) closeCloudModal();
     });
 
     elements.taskForm.addEventListener("submit", saveTaskFromForm);
@@ -342,46 +335,26 @@ function initializeEvents() {
     document.getElementById("exportBackup").addEventListener("click", exportBackup);
     document.getElementById("importBackup").addEventListener("click", () => elements.importBackupInput?.click());
     elements.importBackupInput?.addEventListener("change", importBackupFile);
-    document.getElementById("openCloudModal").addEventListener("click", openCloudModal);
-    document.getElementById("syncCloudFromAnalytics").addEventListener("click", () => {
-        if (cloudConfig.token) {
-            syncCloudNow();
+    elements.googleSignInBtn?.addEventListener("click", handleGoogleSignIn);
+    elements.googleSignOutBtn?.addEventListener("click", handleGoogleSignOut);
+    elements.googleAnalyticsBtn?.addEventListener("click", () => {
+        if (googleCloudUser) {
+            pushToGoogleCloud({ silent: false });
         } else {
-            openCloudModal();
+            handleGoogleSignIn();
         }
     });
-    document.getElementById("closeCloudModal").addEventListener("click", closeCloudModal);
-    document.getElementById("cancelCloud").addEventListener("click", closeCloudModal);
-    elements.cloudModal.addEventListener("click", (event) => {
-        if (event.target === elements.cloudModal) closeCloudModal();
-    });
-    elements.cloudForm.addEventListener("submit", connectAndSyncCloud);
-    document.getElementById("toggleCloudToken").addEventListener("click", toggleCloudTokenVisibility);
-    document.getElementById("cloudCopyToken").addEventListener("click", copyCloudToken);
-    document.getElementById("cloudPullNow").addEventListener("click", () => pullFromCloud({ forceApply: true }));
-    document.getElementById("cloudPushNow").addEventListener("click", () => pushToCloud({ silent: false }));
-    document.getElementById("cloudDisconnect").addEventListener("click", disconnectCloud);
     document.getElementById("saveWeekSnapshot").addEventListener("click", saveCurrentWeekSnapshot);
     document.getElementById("emptySaveWeek").addEventListener("click", saveCurrentWeekSnapshot);
 
     window.addEventListener("online", () => {
-        if (cloudConfig.token) {
-            if (cloudDirty) {
-                pushToCloud({ silent: true });
-            } else {
-                syncCloudNow({ silent: true });
-            }
+        if (googleCloudUser && cloudDirty) {
+            pushToGoogleCloud({ silent: true });
         }
     });
-    window.addEventListener("pagehide", flushCloudPushKeepalive);
-    document.addEventListener("visibilitychange", () => {
-        if (document.hidden) {
-            flushCloudPushKeepalive();
-            return;
-        }
-        if (cloudConfig.token && Date.now() - lastVisibilityCheck > 15000) {
-            lastVisibilityCheck = Date.now();
-            syncCloudNow({ silent: true });
+    window.addEventListener("pagehide", () => {
+        if (googleCloudUser && cloudDirty) {
+            pushToGoogleCloud({ silent: true });
         }
     });
 
@@ -456,10 +429,10 @@ function setLocalUpdatedAt(isoString) {
 
 function markLocalDataChanged(triggerCloud = true) {
     setLocalUpdatedAt(new Date().toISOString());
-    if (triggerCloud && cloudConfig.token) {
+    if (triggerCloud && googleCloudUser) {
         cloudDirty = true;
         updateStorageStatus(true);
-        scheduleCloudPush();
+        scheduleGoogleCloudPush();
         return;
     }
     updateStorageStatus(true);
@@ -467,19 +440,26 @@ function markLocalDataChanged(triggerCloud = true) {
 
 function updateStorageStatus(justSaved = true) {
     if (!elements.storageStatus) return;
-    if (cloudConfig.token && cloudConfig.lastSyncAt) {
-        const syncTime = new Date(cloudConfig.lastSyncAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-        elements.storageStatus.textContent = justSaved
-            ? `Salvo localmente · sincronizando nuvem...`
-            : `Nuvem sincronizada às ${syncTime}.`;
+    if (googleCloudUser) {
+        if (justSaved && cloudDirty) {
+            elements.storageStatus.textContent = "Salvando na sua conta Google...";
+            return;
+        }
+        const refTime = googleLastSyncAt || getLocalUpdatedAt();
+        if (refTime) {
+            const syncTime = new Date(refTime).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            elements.storageStatus.textContent = `Salvo automaticamente na conta Google às ${syncTime}.`;
+            return;
+        }
+        elements.storageStatus.textContent = "Conectado em tempo real à sua conta Google.";
         return;
     }
     if (justSaved) {
         const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-        elements.storageStatus.textContent = `Salvo automaticamente às ${now}.`;
+        elements.storageStatus.textContent = `Salvo localmente às ${now}. Entre com Google para salvar na nuvem.`;
         return;
     }
-    elements.storageStatus.textContent = "Salvo localmente. Conecte a nuvem para acessar no celular.";
+    elements.storageStatus.textContent = "Entre com o Google para salvar automaticamente no PC e celular.";
 }
 
 function buildDataPayload() {
@@ -541,8 +521,8 @@ function applyDataPayload(data, { syncToCloud = false } = {}) {
     renderFinance();
     renderSchedule();
     renderAnalytics();
-    if (syncToCloud && cloudConfig.token) {
-        scheduleCloudPush();
+    if (syncToCloud && googleCloudUser) {
+        scheduleGoogleCloudPush();
     }
 }
 
@@ -2541,211 +2521,63 @@ function renderAnalytics() {
 }
 
 /* =========================================================
-   Sincronização na Nuvem (GitHub Gist Privado)
+   Sincronização em Tempo Real na Conta do Google (Firebase)
    ========================================================= */
-function loadCloudConfig() {
-    try {
-        const saved = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || "{}");
-        return {
-            token: typeof saved.token === "string" ? saved.token.trim() : "",
-            gistId: typeof saved.gistId === "string" ? saved.gistId.trim() : "",
-            lastSyncAt: saved.lastSyncAt || ""
-        };
-    } catch {
-        return { token: "", gistId: "", lastSyncAt: "" };
-    }
-}
-
-function saveCloudConfig() {
-    localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
-}
-
 function updateCloudBadge(status = null) {
     if (!elements.cloudStatusPill) return;
-    const stateMode = status || (cloudConfig.token ? "connected" : "local");
+    const stateMode = status || (googleCloudUser ? "connected" : "local");
     elements.cloudStatusPill.classList.remove("connected", "syncing", "error");
     if (stateMode === "syncing") {
-        elements.cloudStatusPill.textContent = "Sincronizando";
+        elements.cloudStatusPill.textContent = "Salvando";
         elements.cloudStatusPill.classList.add("syncing");
     } else if (stateMode === "connected") {
-        elements.cloudStatusPill.textContent = "Nuvem ativa";
+        elements.cloudStatusPill.textContent = "Google ativo";
         elements.cloudStatusPill.classList.add("connected");
     } else if (stateMode === "error") {
-        elements.cloudStatusPill.textContent = "Erro nuvem";
+        elements.cloudStatusPill.textContent = "Erro";
         elements.cloudStatusPill.classList.add("error");
     } else {
         elements.cloudStatusPill.textContent = "Local";
     }
-}
 
-function setCloudMessage(message, type = "") {
-    if (!elements.cloudMessage) return;
-    elements.cloudMessage.textContent = message;
-    elements.cloudMessage.dataset.type = type;
-}
-
-function refreshCloudModalUI() {
-    const connected = Boolean(cloudConfig.token);
-    elements.cloudTokenInput.value = cloudConfig.token || "";
-    elements.cloudGistIdInput.value = cloudConfig.gistId || "";
-    elements.cloudConnectedActions.hidden = !connected;
-    elements.cloudConnectSubmit.textContent = connected ? "Salvar e sincronizar" : "Conectar e sincronizar";
-    elements.cloudModalStatus.classList.toggle("connected", connected);
-
-    if (connected) {
-        const syncTime = cloudConfig.lastSyncAt
-            ? new Date(cloudConfig.lastSyncAt).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
-            : "pendente";
-        elements.cloudModalStatusTitle.textContent = "Conectado ao GitHub Gist privado";
-        elements.cloudModalStatusDesc.textContent = `Gist: ${cloudConfig.gistId || "será criado ao sincronizar"} · Última sincronização: ${syncTime}.`;
-    } else {
-        elements.cloudModalStatusTitle.textContent = "Modo local";
-        elements.cloudModalStatusDesc.textContent = "Conecte um Gist privado do GitHub para salvar suas tarefas, cronograma, desempenho e finanças na nuvem gratuitamente (sem pausa por inatividade).";
+    if (elements.googleAnalyticsBtn) {
+        elements.googleAnalyticsBtn.textContent = googleCloudUser ? "Salvo no Google ✓" : "Entrar com Google";
     }
 }
 
-function openCloudModal() {
-    lastFocusedElement = document.activeElement;
-    setCloudMessage("");
-    elements.cloudTokenInput.type = "password";
-    document.getElementById("toggleCloudToken").textContent = "Mostrar";
-    refreshCloudModalUI();
-    elements.cloudModal.hidden = false;
-    document.body.style.overflow = "hidden";
-    elements.cloudTokenInput.focus();
-}
-
-function closeCloudModal() {
-    elements.cloudModal.hidden = true;
-    document.body.style.overflow = "";
-    lastFocusedElement?.focus();
-}
-
-function toggleCloudTokenVisibility() {
-    const isPassword = elements.cloudTokenInput.type === "password";
-    elements.cloudTokenInput.type = isPassword ? "text" : "password";
-    document.getElementById("toggleCloudToken").textContent = isPassword ? "Ocultar" : "Mostrar";
-}
-
-async function copyCloudToken() {
-    const token = cloudConfig.token || elements.cloudTokenInput.value.trim();
-    if (!token) {
-        setCloudMessage("Nenhum token configurado para copiar.");
-        return;
+function renderGoogleAccountUI() {
+    const signedIn = Boolean(googleCloudUser);
+    if (elements.googleSignInBtn) elements.googleSignInBtn.hidden = signedIn;
+    if (elements.googleUserRow) elements.googleUserRow.hidden = !signedIn;
+    if (signedIn) {
+        if (elements.googleUserName) {
+            elements.googleUserName.textContent = googleCloudUser.displayName || "Conta Google";
+        }
+        if (elements.googleUserEmail) {
+            elements.googleUserEmail.textContent = googleCloudUser.email || "";
+        }
+        if (elements.googleUserAvatar) {
+            if (googleCloudUser.photoURL) {
+                elements.googleUserAvatar.src = googleCloudUser.photoURL;
+                elements.googleUserAvatar.hidden = false;
+            } else {
+                elements.googleUserAvatar.hidden = true;
+            }
+        }
     }
-    try {
-        await navigator.clipboard.writeText(token);
-        setCloudMessage("Token copiado! Agora cole no celular em 'Sincronizar na nuvem'.", "success");
-        showToast("Token copiado para a área de transferência.");
-    } catch {
-        elements.cloudTokenInput.type = "text";
-        elements.cloudTokenInput.focus();
-        elements.cloudTokenInput.select();
-        setCloudMessage("Selecione e copie o token exibido acima (Ctrl+C).", "success");
-    }
+    updateCloudBadge();
+    updateStorageStatus(false);
 }
 
-function flushCloudPushKeepalive() {
-    if (!cloudDirty || !cloudConfig.token || !cloudConfig.gistId) return;
-    clearTimeout(cloudSyncTimer);
-    cloudDirty = false;
-    try {
-        const content = JSON.stringify(buildDataPayload(), null, 2);
-        fetch(`https://api.github.com/gists/${encodeURIComponent(cloudConfig.gistId)}`, {
-            method: "PATCH",
-            keepalive: true,
-            headers: githubHeaders(cloudConfig.token),
-            body: JSON.stringify({
-                description: CLOUD_GIST_DESCRIPTION,
-                files: { [CLOUD_GIST_FILENAME]: { content } }
-            })
-        }).catch(() => {});
-    } catch {
-        // Ignore errors on unload
-    }
-}
-
-function githubHeaders(token) {
-    return {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github+json",
-        "Content-Type": "application/json"
-    };
-}
-
-function formatCloudError(status, fallback) {
-    if (status === 401) return "Token inválido ou expirado. Gere um novo token no GitHub marcando a permissão 'gist'.";
-    if (status === 403) return "Token sem permissão de 'gist'. Gere um novo token marcando o escopo 'gist'.";
-    if (status === 404) return "Gist não encontrado. Limpe o campo ID do Gist para criar ou localizar automaticamente.";
-    return fallback || "Não foi possível conectar com a nuvem. Verifique sua internet.";
-}
-
-async function findExistingCloudGist(token) {
-    const response = await fetch("https://api.github.com/gists?per_page=100", {
-        cache: "no-store",
-        headers: githubHeaders(token)
-    });
-    if (!response.ok) {
-        throw new Error(formatCloudError(response.status));
-    }
-    const gists = await response.json();
-    const match = gists.find((gist) => gist.files && gist.files[CLOUD_GIST_FILENAME]);
-    return match ? match.id : "";
-}
-
-async function fetchRemoteGistPayload(token, gistId) {
-    const response = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
-        cache: "no-store",
-        headers: githubHeaders(token)
-    });
-    if (!response.ok) {
-        throw new Error(formatCloudError(response.status));
-    }
-    const gist = await response.json();
-    const file = gist.files?.[CLOUD_GIST_FILENAME];
-    if (!file) return null;
-    if (file.truncated && file.raw_url) {
-        const rawResp = await fetch(file.raw_url, { cache: "no-store" });
-        if (!rawResp.ok) throw new Error("Falha ao baixar arquivo completo da nuvem.");
-        return JSON.parse(await rawResp.text());
-    }
-    return JSON.parse(file.content || "{}");
-}
-
-async function createOrUpdateCloudGist(token, gistId, payload) {
-    const content = JSON.stringify(payload, null, 2);
-    const body = {
-        description: CLOUD_GIST_DESCRIPTION,
-        files: { [CLOUD_GIST_FILENAME]: { content } }
-    };
-    const isUpdate = Boolean(gistId);
-    if (!isUpdate) body.public = false;
-
-    const url = isUpdate
-        ? `https://api.github.com/gists/${encodeURIComponent(gistId)}`
-        : "https://api.github.com/gists";
-
-    const response = await fetch(url, {
-        method: isUpdate ? "PATCH" : "POST",
-        headers: githubHeaders(token),
-        body: JSON.stringify(body)
-    });
-    if (!response.ok) {
-        throw new Error(formatCloudError(response.status));
-    }
-    const result = await response.json();
-    return result.id;
-}
-
-function scheduleCloudPush() {
+function scheduleGoogleCloudPush() {
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = setTimeout(() => {
-        pushToCloud({ silent: true });
-    }, 600);
+        pushToGoogleCloud({ silent: true });
+    }, 350);
 }
 
-async function pushToCloud({ silent = false } = {}) {
-    if (!cloudConfig.token) return;
+async function pushToGoogleCloud({ silent = false } = {}) {
+    if (!googleCloudUser || !window.FirebaseCloud) return;
     if (cloudSyncInFlight) {
         cloudPendingPush = true;
         return;
@@ -2755,160 +2587,133 @@ async function pushToCloud({ silent = false } = {}) {
     updateCloudBadge("syncing");
     const snapshotUpdatedAt = getLocalUpdatedAt();
     try {
-        if (!cloudConfig.gistId) {
-            cloudConfig.gistId = await findExistingCloudGist(cloudConfig.token);
-        }
-        const payload = buildDataPayload();
-        cloudConfig.gistId = await createOrUpdateCloudGist(cloudConfig.token, cloudConfig.gistId, payload);
-        cloudConfig.lastSyncAt = new Date().toISOString();
+        await window.FirebaseCloud.saveState(buildDataPayload());
+        googleLastSyncAt = new Date().toISOString();
         if (getLocalUpdatedAt() === snapshotUpdatedAt && !cloudPendingPush) {
             cloudDirty = false;
         }
-        saveCloudConfig();
         updateCloudBadge("connected");
         updateStorageStatus(false);
-        refreshCloudModalUI();
         if (!silent) {
-            setCloudMessage("Dados enviados para a nuvem com sucesso.", "success");
-            showToast("Dados salvos na nuvem.");
+            showToast("Salvo na sua conta Google.");
         }
     } catch (error) {
         updateCloudBadge("error");
         if (elements.storageStatus) {
-            elements.storageStatus.textContent = "Falha ao salvar na nuvem. Abra 'Sincronizar na nuvem'.";
+            elements.storageStatus.textContent = "Falha ao salvar no Google. Verifique sua conexão.";
         }
         if (!silent) {
-            setCloudMessage(error.message || "Falha ao enviar para a nuvem.");
-            showToast("Erro ao salvar na nuvem.");
+            showToast("Erro ao salvar na conta Google.");
         }
     } finally {
         cloudSyncInFlight = false;
         if (cloudPendingPush || cloudDirty) {
             cloudPendingPush = false;
-            scheduleCloudPush();
+            scheduleGoogleCloudPush();
         }
     }
 }
 
-async function pullFromCloud({ forceApply = false, silent = false } = {}) {
-    if (!cloudConfig.token || cloudSyncInFlight) return;
-    cloudSyncInFlight = true;
-    updateCloudBadge("syncing");
-    try {
-        if (!cloudConfig.gistId) {
-            cloudConfig.gistId = await findExistingCloudGist(cloudConfig.token);
-        }
-        if (!cloudConfig.gistId) {
-            cloudSyncInFlight = false;
-            await pushToCloud({ silent });
-            return;
-        }
-        const remote = await fetchRemoteGistPayload(cloudConfig.token, cloudConfig.gistId);
-        const localUpdatedAt = getLocalUpdatedAt();
-        const remoteUpdatedAt = remote?.updatedAt || "";
-
-        if (remote && (forceApply || (!cloudDirty && (!localUpdatedAt || remoteUpdatedAt >= localUpdatedAt)))) {
-            applyDataPayload(remote, { syncToCloud: false });
-            cloudConfig.lastSyncAt = new Date().toISOString();
-            saveCloudConfig();
-            updateCloudBadge("connected");
-            updateStorageStatus(false);
-            refreshCloudModalUI();
-            if (!silent) {
-                setCloudMessage("Dados baixados da nuvem com sucesso.", "success");
-                showToast("Dados sincronizados da nuvem.");
-            }
-        } else {
-            cloudSyncInFlight = false;
-            await pushToCloud({ silent });
-            return;
-        }
-    } catch (error) {
-        updateCloudBadge("error");
-        if (!silent) {
-            setCloudMessage(error.message || "Falha ao baixar da nuvem.");
-            showToast("Erro ao sincronizar da nuvem.");
-        }
-    } finally {
-        cloudSyncInFlight = false;
-        if (cloudPendingPush || cloudDirty) {
-            cloudPendingPush = false;
-            scheduleCloudPush();
-        }
-    }
-}
-
-async function syncCloudNow({ silent = false } = {}) {
-    await pullFromCloud({ forceApply: false, silent });
-}
-
-async function initializeCloudSync() {
-    if (!cloudConfig.token) return;
-    if (scheduleUpgradedOnLoad) {
-        scheduleUpgradedOnLoad = false;
+function handleRemoteGoogleState(remoteData, { isInitial = false } = {}) {
+    if (!googleCloudUser) return;
+    if (!remoteData) {
+        // First sign-in: push current local data to Google account immediately
         markLocalDataChanged(false);
-    }
-    await pullFromCloud({ forceApply: false, silent: true });
-}
-
-async function connectAndSyncCloud(event) {
-    event.preventDefault();
-    const token = elements.cloudTokenInput.value.trim();
-    const manualGistId = elements.cloudGistIdInput.value.trim();
-    if (!token) {
-        setCloudMessage("Informe seu token do GitHub com permissão 'gist'.");
+        cloudDirty = true;
+        pushToGoogleCloud({ silent: true });
         return;
     }
 
-    elements.cloudConnectSubmit.disabled = true;
-    elements.cloudConnectSubmit.textContent = "Conectando...";
-    setCloudMessage("");
+    const localUpdatedAt = getLocalUpdatedAt();
+    const remoteUpdatedAt = remoteData.updatedAt || "";
 
-    const previousConfig = { ...cloudConfig };
-    cloudConfig.token = token;
-    cloudConfig.gistId = manualGistId;
-
-    try {
-        if (!cloudConfig.gistId) {
-            cloudConfig.gistId = await findExistingCloudGist(token);
+    if (isInitial) {
+        if (scheduleUpgradedOnLoad) {
+            scheduleUpgradedOnLoad = false;
+            applyDataPayload(remoteData, { syncToCloud: true });
+            googleLastSyncAt = new Date().toISOString();
+            updateCloudBadge("connected");
+            updateStorageStatus(false);
+            return;
         }
-        if (cloudConfig.gistId) {
-            const remote = await fetchRemoteGistPayload(token, cloudConfig.gistId);
-            const localUpdatedAt = getLocalUpdatedAt();
-            if (remote && (!localUpdatedAt || (remote.updatedAt || "") >= localUpdatedAt)) {
-                applyDataPayload(remote, { syncToCloud: false });
-            } else {
-                await createOrUpdateCloudGist(token, cloudConfig.gistId, buildDataPayload());
-            }
+        if (!localUpdatedAt || remoteUpdatedAt >= localUpdatedAt) {
+            applyDataPayload(remoteData, { syncToCloud: false });
+            googleLastSyncAt = new Date().toISOString();
+            cloudDirty = false;
+            updateCloudBadge("connected");
+            updateStorageStatus(false);
         } else {
-            cloudConfig.gistId = await createOrUpdateCloudGist(token, "", buildDataPayload());
+            cloudDirty = true;
+            pushToGoogleCloud({ silent: true });
         }
+        return;
+    }
 
-        cloudConfig.lastSyncAt = new Date().toISOString();
-        saveCloudConfig();
+    // Real-time update coming from another device (phone / PC)
+    if (!localUpdatedAt || remoteUpdatedAt > localUpdatedAt) {
+        applyDataPayload(remoteData, { syncToCloud: false });
+        googleLastSyncAt = new Date().toISOString();
+        cloudDirty = false;
         updateCloudBadge("connected");
         updateStorageStatus(false);
-        refreshCloudModalUI();
-        setCloudMessage("Nuvem conectada e sincronizada! Use o mesmo token no celular.", "success");
-        showToast("Nuvem conectada e sincronizada.");
-    } catch (error) {
-        cloudConfig = previousConfig;
-        updateCloudBadge(cloudConfig.token ? "error" : "local");
-        setCloudMessage(error.message || "Não foi possível conectar ao GitHub Gist.");
-    } finally {
-        elements.cloudConnectSubmit.disabled = false;
-        elements.cloudConnectSubmit.textContent = cloudConfig.token ? "Salvar e sincronizar" : "Conectar e sincronizar";
     }
 }
 
-function disconnectCloud() {
-    if (!confirm("Desconectar a sincronização na nuvem neste dispositivo? Seus dados locais continuam salvos.")) return;
+async function handleGoogleSignIn() {
+    if (!window.FirebaseCloud) {
+        showToast("Conectando serviços do Google... tente novamente em 1 segundo.");
+        return;
+    }
+    if (elements.googleSignInBtn) elements.googleSignInBtn.disabled = true;
+    try {
+        await window.FirebaseCloud.signInWithGoogle();
+        showToast("Conectado à sua conta Google!");
+    } catch (error) {
+        if (error?.code === "auth/popup-closed-by-user") {
+            showToast("Login cancelado.");
+        } else if (error?.code === "auth/unauthorized-domain") {
+            showToast(`Abra pelo endereço oficial: ${window.FirebaseCloud.hostingUrl}`);
+        } else {
+            showToast("Não foi possível entrar com o Google.");
+        }
+    } finally {
+        if (elements.googleSignInBtn) elements.googleSignInBtn.disabled = false;
+    }
+}
+
+async function handleGoogleSignOut() {
+    if (!window.FirebaseCloud || !confirm("Sair da sua conta Google neste aparelho? Seus dados continuam salvos no Google.")) return;
     clearTimeout(cloudSyncTimer);
-    cloudConfig = { token: "", gistId: "", lastSyncAt: "" };
-    localStorage.removeItem(CLOUD_CONFIG_KEY);
-    updateCloudBadge("local");
-    updateStorageStatus(false);
-    refreshCloudModalUI();
-    setCloudMessage("Nuvem desconectada neste dispositivo.");
-    showToast("Nuvem desconectada.");
+    await window.FirebaseCloud.signOutGoogle();
+    googleCloudUser = null;
+    googleLastSyncAt = "";
+    cloudDirty = false;
+    renderGoogleAccountUI();
+    showToast("Você saiu da conta Google.");
+}
+
+function bindFirebaseCloudBridge() {
+    if (!window.FirebaseCloud) return;
+    window.FirebaseCloud.subscribe({
+        onAuth(user) {
+            googleCloudUser = user;
+            renderGoogleAccountUI();
+        },
+        onRemoteData(remoteData, meta) {
+            handleRemoteGoogleState(remoteData, meta);
+        },
+        onStatus(status, info) {
+            if (status === "connected" && info) googleLastSyncAt = info;
+            updateCloudBadge(status);
+            updateStorageStatus(status === "syncing");
+        }
+    });
+}
+
+function initializeGoogleCloud() {
+    if (window.FirebaseCloud) {
+        bindFirebaseCloudBridge();
+    } else {
+        window.addEventListener("firebase-cloud-ready", bindFirebaseCloudBridge, { once: true });
+    }
 }

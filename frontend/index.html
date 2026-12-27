@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f5f5f2">
     <link rel="icon" type="image/svg+xml" href="app-icon.svg?v=2">
     <title>Minha lista | Tarefas</title>
-    <link rel="stylesheet" href="style.css?v=10">
+    <link rel="stylesheet" href="style.css?v=11">
 </head>
 
 <body>
@@ -74,11 +74,22 @@
                 </div>
                 <div class="backup-box">
                     <div class="backup-header">
-                        <span class="eyebrow">Nuvem &amp; Backup</span>
+                        <span class="eyebrow">Conta Google</span>
                         <span class="cloud-pill" id="cloudStatusPill">Local</span>
                     </div>
-                    <small id="storageStatus">Salvo automaticamente neste navegador.</small>
-                    <button class="secondary-button cloud-open-btn" id="openCloudModal" type="button">Sincronizar na nuvem</button>
+                    <div class="google-user-row" id="googleUserRow" hidden>
+                        <img class="google-avatar" id="googleUserAvatar" src="" alt="" referrerpolicy="no-referrer" hidden>
+                        <div class="google-user-info">
+                            <strong id="googleUserName">Conta Google</strong>
+                            <small id="googleUserEmail"></small>
+                        </div>
+                        <button class="text-button google-signout-btn" id="googleSignOutBtn" type="button">Sair</button>
+                    </div>
+                    <small id="storageStatus">Entre com o Google para salvar automaticamente em tempo real.</small>
+                    <button class="google-button google-sidebar-btn" id="googleSignInBtn" type="button">
+                        <span class="google-mark" aria-hidden="true">G</span>
+                        Entrar com Google
+                    </button>
                     <div class="backup-actions">
                         <button class="secondary-button backup-btn" id="exportBackup" type="button">Exportar</button>
                         <button class="secondary-button backup-btn" id="importBackup" type="button">Restaurar</button>
@@ -301,7 +312,7 @@
                         <p class="page-subtitle">Veja onde você está rendendo melhor, o que ficou para trás e salve o histórico das suas semanas.</p>
                     </div>
                     <div class="schedule-header-actions">
-                        <button class="secondary-button" id="syncCloudFromAnalytics" type="button">Sincronizar nuvem</button>
+                        <button class="secondary-button" id="googleAnalyticsBtn" type="button">Entrar com Google</button>
                         <button class="primary-button header-add" id="saveWeekSnapshot" type="button">
                             <span aria-hidden="true">✓</span>
                             Salvar semana
@@ -532,56 +543,9 @@
         </section>
     </div>
 
-    <div class="modal-backdrop" id="cloudModal" hidden>
-        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle" tabindex="-1">
-            <div class="modal-header">
-                <div>
-                    <p class="eyebrow">Nuvem privada · GitHub Gist</p>
-                    <h2 id="cloudModalTitle">Sincronizar entre PC e celular</h2>
-                </div>
-                <button class="close-button" id="closeCloudModal" type="button" aria-label="Fechar">×</button>
-            </div>
-
-            <div class="cloud-status-box" id="cloudModalStatus">
-                <strong id="cloudModalStatusTitle">Modo local</strong>
-                <p id="cloudModalStatusDesc">Conecte um Gist privado do GitHub para salvar suas tarefas, cronograma, desempenho e finanças na nuvem gratuitamente (sem pausa por inatividade).</p>
-            </div>
-
-            <ol class="cloud-steps">
-                <li>Gere um token pessoal no GitHub marcando apenas a permissão <strong>gist</strong>: <a class="cloud-link" href="https://github.com/settings/tokens/new?scopes=gist&description=Minha+Lista+Nuvem" target="_blank" rel="noopener noreferrer">Abrir página de token do GitHub ↗</a></li>
-                <li>Cole o token abaixo e clique em <strong>Conectar e sincronizar</strong>. O app cria automaticamente um arquivo privado na sua conta.</li>
-                <li>No celular, abra este mesmo site e cole o mesmo token — o app localiza seu arquivo e puxa tudo sozinho.</li>
-            </ol>
-
-            <form id="cloudForm">
-                <label class="field-label" for="cloudTokenInput">Token do GitHub (escopo <code>gist</code>) <span>*</span></label>
-                <div class="cloud-input-row">
-                    <input class="field-input" id="cloudTokenInput" name="token" type="password" autocomplete="off" placeholder="ghp_..." required>
-                    <button class="secondary-button" id="toggleCloudToken" type="button">Mostrar</button>
-                </div>
-
-                <label class="field-label" for="cloudGistIdInput">ID do Gist <small>opcional — detectado automaticamente</small></label>
-                <input class="field-input" id="cloudGistIdInput" name="gistId" type="text" autocomplete="off" placeholder="Preenchido automaticamente após conectar">
-
-                <p class="cloud-message" id="cloudMessage" role="alert"></p>
-
-                <div class="cloud-sync-actions" id="cloudConnectedActions" hidden>
-                    <button class="secondary-button" id="cloudCopyToken" type="button">Copiar token p/ celular</button>
-                    <button class="secondary-button" id="cloudPullNow" type="button">Baixar da nuvem</button>
-                    <button class="secondary-button" id="cloudPushNow" type="button">Enviar p/ nuvem</button>
-                    <button class="secondary-button cloud-danger-btn" id="cloudDisconnect" type="button">Desconectar</button>
-                </div>
-
-                <div class="modal-actions">
-                    <button class="secondary-button" id="cancelCloud" type="button">Fechar</button>
-                    <button class="primary-button" id="cloudConnectSubmit" type="submit">Conectar e sincronizar</button>
-                </div>
-            </form>
-        </section>
-    </div>
-
     <div class="toast" id="notification" role="status" aria-live="polite"></div>
-    <script src="script.js?v=10"></script>
+    <script type="module" src="firebase-cloud.js?v=11"></script>
+    <script src="script.js?v=11"></script>
 </body>
 
 </html>

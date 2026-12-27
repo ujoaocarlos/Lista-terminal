@@ -1,0 +1,144 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model ("Minha Lista")
+// ===============================================================
+//
+// This security rules file assumes the following Cloud Firestore
+// (Standard Edition) data structure backed by Firebase Authentication
+// (Google Sign-In):
+//
+// Document Path: users/{userId}/appData/state
+// Document ID:   state (singleton per-user application state)
+// Access Model:  Strict owner-only access (request.auth.uid == userId).
+//                No cross-user reads/writes, no collection listing,
+//                no parent users/{userId} document, and default-deny
+//                for all other paths.
+//
+// Required & Allowed Fields (exact schema enforced via hasOnly + hasAll):
+//   - version:       int    (required, 1 <= version <= 100)       - Payload schema version
+//   - updatedAt:     string (required, length 10..64)             - Last local/cloud update timestamp string
+//   - theme:         string (required, 'light' | 'dark')          - UI theme preference
+//   - tasks:         list   (required, size <= 1000)              - User tasks list
+//   - transactions:  list   (required, size <= 2000)              - Personal finance transactions list
+//   - budgets:       map    (required, size <= 120)               - Monthly budgets keyed by YYYY-MM
+//   - schedule:      map    (required, size <= 20)                - Weekly schedule state and plans
+//   - weeklyHistory: list   (required, size <= 200)               - Archived weekly performance snapshots
+//
+// Notes:
+//   - Firestore Rules CEL cannot iterate over arbitrary-length lists or
+//     dynamic map values; top-level collection sizes are strictly bounded
+//     here alongside Firestore's hard 1 MiB document size limit.
+//   - Both create and update validate the complete post-write document
+//     state via isValidAppState(request.resource.data).
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request comes from an authenticated Firebase Auth user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the path scoped by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate that the document contains all required fields
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate that a value is a string within inclusive length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+             value.size() >= minLen &&
+             value.size() <= maxLen;
+    }
+
+    // Validate that a value is an integer within inclusive bounds
+    function isValidIntRange(value, minVal, maxVal) {
+      return value is int &&
+             value >= minVal &&
+             value <= maxVal;
+    }
+
+    // Validate that a value is a list within a maximum size limit
+    function isValidList(value, maxSize) {
+      return value is list && value.size() <= maxSize;
+    }
+
+    // Validate that a value is a map within a maximum key-count limit
+    function isValidMapSize(value, maxSize) {
+      return value is map && value.size() <= maxSize;
+    }
+
+    // ===============================================================
+    // Domain Validators (MUST be called on both create and update)
+    // ===============================================================
+
+    function isValidAppState(data) {
+      let allowedFields = [
+        'version',
+        'updatedAt',
+        'theme',
+        'tasks',
+        'transactions',
+        'budgets',
+        'schedule',
+        'weeklyHistory'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+             hasRequiredFields(data, allowedFields) &&
+             isValidIntRange(data.version, 1, 100) &&
+             isValidString(data.updatedAt, 10, 64) &&
+             data.theme is string &&
+             data.theme in ['light', 'dark'] &&
+             isValidList(data.tasks, 1000) &&
+             isValidList(data.transactions, 2000) &&
+             isValidMapSize(data.budgets, 120) &&
+             isValidMapSize(data.schedule, 20) &&
+             isValidList(data.weeklyHistory, 200);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Per-user singleton application state document
+    match /users/{userId}/appData/state {
+      // Allow only the authenticated owner to fetch/listen to their own state document
+      allow get: if isOwner(userId);
+
+      // Disallow collection queries / listing across users or appData
+      allow list: if false;
+
+      // Allow only the owner to create their state document with valid schema, types, and limits
+      allow create: if isOwner(userId) && isValidAppState(request.resource.data);
+
+      // Allow only the owner to update their state document enforcing identical validation
+      allow update: if isOwner(userId) && isValidAppState(request.resource.data);
+
+      // Allow only the owner to delete their own state document
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny: reject all reads and writes on every other path
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
