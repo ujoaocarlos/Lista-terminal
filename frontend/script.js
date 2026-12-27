@@ -74,8 +74,40 @@ const elements = {
     scheduleBoard: document.getElementById("scheduleBoard"),
     scheduleCsCutoff: document.getElementById("scheduleCsCutoff"),
     scheduleNavCount: document.getElementById("scheduleNavCount"),
+    analyticsNavCount: document.getElementById("analyticsNavCount"),
+    analyticsView: document.getElementById("analyticsView"),
+    analyticsWeekPeriod: document.getElementById("analyticsWeekPeriod"),
+    analyticsOverallPct: document.getElementById("analyticsOverallPct"),
+    analyticsOverallNote: document.getElementById("analyticsOverallNote"),
+    analyticsBestCat: document.getElementById("analyticsBestCat"),
+    analyticsBestNote: document.getElementById("analyticsBestNote"),
+    analyticsWeakCat: document.getElementById("analyticsWeakCat"),
+    analyticsWeakNote: document.getElementById("analyticsWeakNote"),
+    analyticsHoursDone: document.getElementById("analyticsHoursDone"),
+    analyticsHoursNote: document.getElementById("analyticsHoursNote"),
+    analyticsCategoryChart: document.getElementById("analyticsCategoryChart"),
+    analyticsWeekdayChart: document.getElementById("analyticsWeekdayChart"),
+    analyticsWeekdayLabels: document.getElementById("analyticsWeekdayLabels"),
+    analyticsDayInsight: document.getElementById("analyticsDayInsight"),
+    analyticsTrendBadge: document.getElementById("analyticsTrendBadge"),
+    analyticsHistoryChart: document.getElementById("analyticsHistoryChart"),
+    analyticsHistoryLabels: document.getElementById("analyticsHistoryLabels"),
+    analyticsHistoryCount: document.getElementById("analyticsHistoryCount"),
+    analyticsHistoryList: document.getElementById("analyticsHistoryList"),
+    analyticsHistoryEmpty: document.getElementById("analyticsHistoryEmpty"),
     storageStatus: document.getElementById("storageStatus"),
-    importBackupInput: document.getElementById("importBackupInput")
+    cloudStatusPill: document.getElementById("cloudStatusPill"),
+    importBackupInput: document.getElementById("importBackupInput"),
+    cloudModal: document.getElementById("cloudModal"),
+    cloudForm: document.getElementById("cloudForm"),
+    cloudModalStatus: document.getElementById("cloudModalStatus"),
+    cloudModalStatusTitle: document.getElementById("cloudModalStatusTitle"),
+    cloudModalStatusDesc: document.getElementById("cloudModalStatusDesc"),
+    cloudTokenInput: document.getElementById("cloudTokenInput"),
+    cloudGistIdInput: document.getElementById("cloudGistIdInput"),
+    cloudMessage: document.getElementById("cloudMessage"),
+    cloudConnectedActions: document.getElementById("cloudConnectedActions"),
+    cloudConnectSubmit: document.getElementById("cloudConnectSubmit")
 };
 
 const counts = {
@@ -127,18 +159,39 @@ const DEFAULT_POS_NAMES = {
     pos3: "Pós 3: Programação"
 };
 
+const CLOUD_CONFIG_KEY = "minha-lista-cloud-config";
+const DATA_META_KEY = "minha-lista-meta";
+const CLOUD_GIST_FILENAME = "minha-lista-dados.json";
+const CLOUD_GIST_DESCRIPTION = "Minha lista — dados sincronizados na nuvem";
+
+const ANALYTICS_CAT_COLORS = {
+    meditacao: "var(--cat-meditacao)",
+    pos1: "var(--cat-pos1)",
+    pos2: "var(--cat-pos2)",
+    pos3: "var(--cat-pos3)",
+    posplan: "var(--cat-pos1)",
+    academia: "var(--cat-academia)",
+    cs2: "var(--cat-cs2)",
+    trabalho: "var(--cat-trabalho)"
+};
+
 migrateLegacyScopedData();
 
 let tasks = loadTasks();
 let transactions = loadTransactions();
 let budgets = loadBudgets();
 let scheduleState = loadScheduleState();
+let weeklyHistory = loadWeeklyHistory();
+let cloudConfig = loadCloudConfig();
 let currentFilter = "today";
 let currentView = "tasks";
 let editingTaskId = null;
 let editingScheduleRef = null;
 let editingPosKey = null;
 let toastTimer;
+let cloudSyncTimer = null;
+let cloudSyncInFlight = false;
+let lastVisibilityCheck = Date.now();
 let lastFocusedElement = null;
 
 initializeTheme();
@@ -147,7 +200,10 @@ initializeEvents();
 render();
 renderFinance();
 renderSchedule();
+renderAnalytics();
+updateCloudBadge();
 updateStorageStatus(false);
+initializeCloudSync();
 
 function loadTasks() {
     try {
@@ -223,6 +279,7 @@ function initializeEvents() {
         if (event.key === "Escape" && !elements.taskModal.hidden) closeModal();
         if (event.key === "Escape" && !elements.financeModal.hidden) closeFinanceModal();
         if (event.key === "Escape" && !elements.scheduleModal.hidden) closeScheduleModal();
+        if (event.key === "Escape" && !elements.cloudModal.hidden) closeCloudModal();
     });
 
     elements.taskForm.addEventListener("submit", saveTaskFromForm);
@@ -247,6 +304,36 @@ function initializeEvents() {
     document.getElementById("exportBackup").addEventListener("click", exportBackup);
     document.getElementById("importBackup").addEventListener("click", () => elements.importBackupInput?.click());
     elements.importBackupInput?.addEventListener("change", importBackupFile);
+    document.getElementById("openCloudModal").addEventListener("click", openCloudModal);
+    document.getElementById("syncCloudFromAnalytics").addEventListener("click", () => {
+        if (cloudConfig.token) {
+            syncCloudNow();
+        } else {
+            openCloudModal();
+        }
+    });
+    document.getElementById("closeCloudModal").addEventListener("click", closeCloudModal);
+    document.getElementById("cancelCloud").addEventListener("click", closeCloudModal);
+    elements.cloudModal.addEventListener("click", (event) => {
+        if (event.target === elements.cloudModal) closeCloudModal();
+    });
+    elements.cloudForm.addEventListener("submit", connectAndSyncCloud);
+    document.getElementById("toggleCloudToken").addEventListener("click", toggleCloudTokenVisibility);
+    document.getElementById("cloudPullNow").addEventListener("click", () => pullFromCloud({ forceApply: true }));
+    document.getElementById("cloudPushNow").addEventListener("click", () => pushToCloud({ silent: false }));
+    document.getElementById("cloudDisconnect").addEventListener("click", disconnectCloud);
+    document.getElementById("saveWeekSnapshot").addEventListener("click", saveCurrentWeekSnapshot);
+    document.getElementById("emptySaveWeek").addEventListener("click", saveCurrentWeekSnapshot);
+
+    window.addEventListener("online", () => {
+        if (cloudConfig.token) syncCloudNow({ silent: true });
+    });
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && cloudConfig.token && Date.now() - lastVisibilityCheck > 15000) {
+            lastVisibilityCheck = Date.now();
+            syncCloudNow({ silent: true });
+        }
+    });
 
     document.querySelectorAll("[data-schedule-mode]").forEach((button) => {
         button.addEventListener("click", () => setScheduleMode(button.dataset.scheduleMode));
@@ -276,7 +363,7 @@ function initializeEvents() {
 }
 
 function migrateLegacyScopedData() {
-    const keys = ["tarefas", "financas-pessoais", "orcamentos-pessoais", "cronograma-semanal"];
+    const keys = ["tarefas", "financas-pessoais", "orcamentos-pessoais", "cronograma-semanal", "historico-semanal"];
     try {
         keys.forEach((baseKey) => {
             if (localStorage.getItem(baseKey)) return;
@@ -296,25 +383,106 @@ function migrateLegacyScopedData() {
     }
 }
 
+function getLocalUpdatedAt() {
+    try {
+        const meta = JSON.parse(localStorage.getItem(DATA_META_KEY) || "{}");
+        return meta.updatedAt || "";
+    } catch {
+        return "";
+    }
+}
+
+function setLocalUpdatedAt(isoString) {
+    localStorage.setItem(DATA_META_KEY, JSON.stringify({ updatedAt: isoString }));
+}
+
+function markLocalDataChanged(triggerCloud = true) {
+    setLocalUpdatedAt(new Date().toISOString());
+    updateStorageStatus(true);
+    if (triggerCloud && cloudConfig.token) {
+        scheduleCloudPush();
+    }
+}
+
 function updateStorageStatus(justSaved = true) {
     if (!elements.storageStatus) return;
+    if (cloudConfig.token && cloudConfig.lastSyncAt) {
+        const syncTime = new Date(cloudConfig.lastSyncAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+        elements.storageStatus.textContent = justSaved
+            ? `Salvo localmente · sincronizando nuvem...`
+            : `Nuvem sincronizada às ${syncTime}.`;
+        return;
+    }
     if (justSaved) {
         const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
         elements.storageStatus.textContent = `Salvo automaticamente às ${now}.`;
         return;
     }
-    elements.storageStatus.textContent = "Salvo automaticamente neste navegador.";
+    elements.storageStatus.textContent = "Salvo localmente. Conecte a nuvem para acessar no celular.";
 }
 
-function exportBackup() {
-    const payload = {
-        version: 1,
-        exportedAt: new Date().toISOString(),
+function buildDataPayload() {
+    return {
+        version: 2,
+        updatedAt: getLocalUpdatedAt() || new Date().toISOString(),
         theme: elements.body.dataset.theme || "light",
         tasks,
         transactions,
         budgets,
-        schedule: scheduleState
+        schedule: scheduleState,
+        weeklyHistory
+    };
+}
+
+function applyDataPayload(data, { syncToCloud = false } = {}) {
+    if (!data || typeof data !== "object") throw new Error("Formato inválido");
+
+    if (Array.isArray(data.tasks)) {
+        tasks = data.tasks.map(normalizeTask);
+        localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
+    }
+    if (Array.isArray(data.transactions)) {
+        transactions = data.transactions.map((item) => ({
+            id: item.id || Date.now() + Math.random(),
+            description: item.description || "Sem descrição",
+            amount: Number(item.amount) || 0,
+            type: item.type === "income" ? "income" : "expense",
+            date: item.date || todayKey(),
+            category: item.category || "Outros",
+            payment: item.payment || ""
+        }));
+        localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
+    }
+    if (data.budgets && typeof data.budgets === "object") {
+        budgets = data.budgets;
+        localStorage.setItem(storageKey("orcamentos-pessoais"), JSON.stringify(budgets));
+    }
+    if (data.schedule && typeof data.schedule === "object") {
+        localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(data.schedule));
+        scheduleState = loadScheduleState();
+    }
+    if (Array.isArray(data.weeklyHistory)) {
+        weeklyHistory = data.weeklyHistory;
+        localStorage.setItem(storageKey("historico-semanal"), JSON.stringify(weeklyHistory));
+    }
+    if (data.theme === "dark" || data.theme === "light") {
+        setTheme(data.theme);
+    }
+
+    setLocalUpdatedAt(data.updatedAt || new Date().toISOString());
+    render();
+    renderFinance();
+    renderSchedule();
+    renderAnalytics();
+    if (syncToCloud && cloudConfig.token) {
+        scheduleCloudPush();
+    }
+}
+
+function exportBackup() {
+    const payload = {
+        ...buildDataPayload(),
+        exportedAt: new Date().toISOString()
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const link = document.createElement("a");
@@ -334,39 +502,7 @@ function importBackupFile(event) {
     reader.onload = () => {
         try {
             const data = JSON.parse(String(reader.result || "{}"));
-            if (!data || typeof data !== "object") throw new Error("Formato inválido");
-
-            if (Array.isArray(data.tasks)) {
-                tasks = data.tasks.map(normalizeTask);
-                localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
-            }
-            if (Array.isArray(data.transactions)) {
-                transactions = data.transactions.map((item) => ({
-                    id: item.id || Date.now() + Math.random(),
-                    description: item.description || "Sem descrição",
-                    amount: Number(item.amount) || 0,
-                    type: item.type === "income" ? "income" : "expense",
-                    date: item.date || todayKey(),
-                    category: item.category || "Outros",
-                    payment: item.payment || ""
-                }));
-                localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
-            }
-            if (data.budgets && typeof data.budgets === "object") {
-                budgets = data.budgets;
-                localStorage.setItem(storageKey("orcamentos-pessoais"), JSON.stringify(budgets));
-            }
-            if (data.schedule && typeof data.schedule === "object") {
-                localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(data.schedule));
-                scheduleState = loadScheduleState();
-            }
-            if (data.theme === "dark" || data.theme === "light") {
-                setTheme(data.theme);
-            }
-
-            render();
-            renderFinance();
-            renderSchedule();
+            applyDataPayload(data, { syncToCloud: true });
             updateStorageStatus(true);
             showToast("Backup restaurado com sucesso.");
         } catch {
@@ -384,8 +520,10 @@ function switchView(view) {
     });
     elements.financeView.hidden = view !== "finance";
     elements.scheduleView.hidden = view !== "schedule";
+    elements.analyticsView.hidden = view !== "analytics";
     if (view === "finance") renderFinance();
     if (view === "schedule") renderSchedule();
+    if (view === "analytics") renderAnalytics();
     updateProgress();
 }
 
@@ -503,7 +641,7 @@ function updateCounts() {
 }
 
 function updateProgress() {
-    if (currentView === "schedule") {
+    if (currentView === "schedule" || currentView === "analytics") {
         const stats = computeScheduleStats();
         const percentage = stats.trackableTotal ? Math.round((stats.trackableDone / stats.trackableTotal) * 100) : 0;
         elements.progressText.textContent = `${percentage}%`;
@@ -658,7 +796,8 @@ function clearCompleted() {
 
 function persistTasks() {
     localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
-    updateStorageStatus(true);
+    markLocalDataChanged(true);
+    if (currentView === "analytics") renderAnalytics();
 }
 
 function storageKey(name) {
@@ -835,7 +974,7 @@ function saveTransaction(event) {
     if (!transaction.description || !transaction.amount || transaction.amount < 0) return;
     transactions.push(transaction);
     localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
-    updateStorageStatus(true);
+    markLocalDataChanged(true);
     closeFinanceModal();
     renderFinance();
     showToast("Lançamento salvo.");
@@ -846,7 +985,7 @@ function deleteTransaction(id) {
     if (!transaction || !confirm(`Excluir “${transaction.description}”?`)) return;
     transactions = transactions.filter((item) => String(item.id) !== String(id));
     localStorage.setItem(storageKey("financas-pessoais"), JSON.stringify(transactions));
-    updateStorageStatus(true);
+    markLocalDataChanged(true);
     renderFinance();
     showToast("Lançamento excluído.");
 }
@@ -860,7 +999,7 @@ function saveBudget() {
         budgets[month] = value;
     }
     localStorage.setItem(storageKey("orcamentos-pessoais"), JSON.stringify(budgets));
-    updateStorageStatus(true);
+    markLocalDataChanged(true);
     renderFinance();
     showToast("Orçamento atualizado.");
 }
@@ -1125,7 +1264,7 @@ function loadScheduleState() {
 
 function persistScheduleState() {
     localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(scheduleState));
-    updateStorageStatus(true);
+    markLocalDataChanged(true);
 }
 
 function calcDurationMinutes(start, end) {
@@ -1455,7 +1594,11 @@ function renderSchedule() {
     renderSchedulePosGrid(stats);
     renderScheduleFilters();
     renderScheduleBoard();
-    if (currentView === "schedule") updateProgress();
+    if (elements.analyticsNavCount) {
+        elements.analyticsNavCount.textContent = `${pct}%`;
+    }
+    if (currentView === "analytics") renderAnalytics();
+    if (currentView === "schedule" || currentView === "analytics") updateProgress();
 }
 
 function renderScheduleKpis(stats, pct) {
@@ -1655,4 +1798,676 @@ function renderScheduleBoard() {
             if (action === "delete") deleteScheduleBlock(dayId, blockId);
         });
     });
+}
+
+/* =========================================================
+   Desempenho Semanal & Histórico
+   ========================================================= */
+function loadWeeklyHistory() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(storageKey("historico-semanal")));
+        return Array.isArray(saved) ? saved : [];
+    } catch {
+        return [];
+    }
+}
+
+function persistWeeklyHistory() {
+    localStorage.setItem(storageKey("historico-semanal"), JSON.stringify(weeklyHistory));
+    markLocalDataChanged(true);
+}
+
+function getCurrentWeekRange() {
+    const now = new Date();
+    const day = now.getDay();
+    const diffToMonday = day === 0 ? -6 : 1 - day;
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+    const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+    const fmt = (date) => `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`;
+    const weekKey = `${monday.getFullYear()}-${String(monday.getMonth() + 1).padStart(2, "0")}-${String(monday.getDate()).padStart(2, "0")}`;
+    return {
+        weekKey,
+        shortLabel: `${fmt(monday)}–${fmt(sunday)}`,
+        fullLabel: `${fmt(monday)} a ${fmt(sunday)}/${sunday.getFullYear()}`
+    };
+}
+
+function getAnalyticsCategoryLabel(catKey) {
+    if (catKey === "pos1" || catKey === "pos2" || catKey === "pos3") {
+        return scheduleState.posNames[catKey] || SCHEDULE_CATEGORIES[catKey].label;
+    }
+    if (catKey === "meditacao") return "Meditação Espiritual";
+    if (catKey === "posplan") return "Planejamento das Pós";
+    return SCHEDULE_CATEGORIES[catKey]?.label || catKey;
+}
+
+function computeAnalyticsReport() {
+    const plan = getActivePlan();
+    const todayId = getCurrentWeekdayId();
+    const catMap = {};
+    const days = [];
+    let totalBlocks = 0;
+    let doneBlocks = 0;
+    let plannedMins = 0;
+    let doneMins = 0;
+
+    SCHEDULE_DAYS.forEach((day) => {
+        let dayTotal = 0;
+        let dayDone = 0;
+        let dayPlannedMins = 0;
+        let dayDoneMins = 0;
+
+        (plan[day.id] || []).forEach((block) => {
+            const meta = SCHEDULE_CATEGORIES[block.cat];
+            if (!meta?.trackable) return;
+            const mins = calcDurationMinutes(block.start, block.end);
+            const isDone = Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]);
+
+            totalBlocks += 1;
+            plannedMins += mins;
+            dayTotal += 1;
+            dayPlannedMins += mins;
+
+            if (!catMap[block.cat]) {
+                catMap[block.cat] = {
+                    cat: block.cat,
+                    label: getAnalyticsCategoryLabel(block.cat),
+                    color: ANALYTICS_CAT_COLORS[block.cat] || "var(--accent)",
+                    total: 0,
+                    done: 0,
+                    plannedMins: 0,
+                    doneMins: 0
+                };
+            }
+            catMap[block.cat].total += 1;
+            catMap[block.cat].plannedMins += mins;
+
+            if (isDone) {
+                doneBlocks += 1;
+                doneMins += mins;
+                dayDone += 1;
+                dayDoneMins += mins;
+                catMap[block.cat].done += 1;
+                catMap[block.cat].doneMins += mins;
+            }
+        });
+
+        days.push({
+            id: day.id,
+            short: day.short,
+            name: day.name,
+            isToday: day.id === todayId,
+            total: dayTotal,
+            done: dayDone,
+            plannedMins: dayPlannedMins,
+            doneMins: dayDoneMins,
+            pct: dayTotal ? Math.round((dayDone / dayTotal) * 100) : 0
+        });
+    });
+
+    const categories = Object.values(catMap)
+        .map((item) => ({
+            ...item,
+            pct: item.total ? Math.round((item.done / item.total) * 100) : 0
+        }))
+        .sort((first, second) => second.pct - first.pct || second.done - first.done || first.label.localeCompare(second.label));
+
+    const pct = totalBlocks ? Math.round((doneBlocks / totalBlocks) * 100) : 0;
+    const best = doneBlocks > 0 ? categories[0] : null;
+    const sortedWeak = categories.slice().sort((first, second) => first.pct - second.pct || second.total - first.total);
+    const weak = doneBlocks > 0 ? sortedWeak[0] : null;
+
+    const tasksDone = tasks.filter((item) => item.completed).length;
+    const tasksTotal = tasks.length;
+
+    return {
+        week: getCurrentWeekRange(),
+        mode: scheduleState.mode,
+        totalBlocks,
+        doneBlocks,
+        pct,
+        plannedMins,
+        doneMins,
+        categories,
+        days,
+        best,
+        weak,
+        tasksDone,
+        tasksTotal
+    };
+}
+
+function saveCurrentWeekSnapshot() {
+    const report = computeAnalyticsReport();
+    const snapshot = {
+        id: `week-${report.week.weekKey}`,
+        weekKey: report.week.weekKey,
+        shortLabel: report.week.shortLabel,
+        fullLabel: report.week.fullLabel,
+        savedAt: new Date().toISOString(),
+        mode: report.mode,
+        overallPct: report.pct,
+        doneBlocks: report.doneBlocks,
+        totalBlocks: report.totalBlocks,
+        doneMins: report.doneMins,
+        plannedMins: report.plannedMins,
+        tasksDone: report.tasksDone,
+        tasksTotal: report.tasksTotal,
+        bestLabel: report.best ? report.best.label : "Nenhum",
+        bestPct: report.best ? report.best.pct : 0,
+        weakLabel: report.weak ? (report.weak.pct === 100 ? "Tudo 100%" : report.weak.label) : "Nenhum",
+        weakPct: report.weak ? report.weak.pct : 0,
+        categories: report.categories.map((item) => ({
+            cat: item.cat,
+            label: item.label,
+            done: item.done,
+            total: item.total,
+            pct: item.pct
+        }))
+    };
+
+    const existingIndex = weeklyHistory.findIndex((item) => item.weekKey === snapshot.weekKey);
+    if (existingIndex >= 0) {
+        weeklyHistory[existingIndex] = snapshot;
+    } else {
+        weeklyHistory.unshift(snapshot);
+    }
+    weeklyHistory.sort((first, second) => second.weekKey.localeCompare(first.weekKey));
+    persistWeeklyHistory();
+    renderAnalytics();
+    showToast(`Semana ${snapshot.shortLabel} salva no histórico.`);
+
+    if (report.doneBlocks > 0 && confirm("Semana salva no histórico! Deseja zerar o checklist do cronograma para iniciar uma nova semana?")) {
+        const prefix = `${scheduleState.mode}:`;
+        Object.keys(scheduleState.checked).forEach((key) => {
+            if (key.startsWith(prefix)) delete scheduleState.checked[key];
+        });
+        persistScheduleState();
+        renderSchedule();
+        renderAnalytics();
+    }
+}
+
+function deleteWeekSnapshot(id) {
+    const item = weeklyHistory.find((entry) => entry.id === id);
+    if (!item || !confirm(`Excluir o registro da semana ${item.shortLabel}?`)) return;
+    weeklyHistory = weeklyHistory.filter((entry) => entry.id !== id);
+    persistWeeklyHistory();
+    renderAnalytics();
+    showToast("Semana removida do histórico.");
+}
+
+function barTierClass(pct) {
+    if (pct >= 75) return "good";
+    if (pct >= 40) return "mid";
+    if (pct > 0) return "low";
+    return "";
+}
+
+function renderAnalytics() {
+    if (!elements.analyticsView) return;
+    const report = computeAnalyticsReport();
+
+    elements.analyticsWeekPeriod.textContent = `Semana atual · ${report.week.fullLabel}`;
+    elements.analyticsOverallPct.textContent = `${report.pct}%`;
+    elements.analyticsOverallNote.textContent = `${report.doneBlocks} de ${report.totalBlocks} blocos · ${report.tasksDone}/${report.tasksTotal} tarefa(s)`;
+    if (elements.analyticsNavCount) {
+        elements.analyticsNavCount.textContent = `${report.pct}%`;
+    }
+
+    if (report.best) {
+        elements.analyticsBestCat.textContent = report.best.label;
+        elements.analyticsBestNote.textContent = `${report.best.pct}% (${report.best.done}/${report.best.total} blocos · ${formatDurationHours(report.best.doneMins)})`;
+    } else {
+        elements.analyticsBestCat.textContent = "—";
+        elements.analyticsBestNote.textContent = "Marque blocos no Cronograma";
+    }
+
+    if (report.weak) {
+        if (report.weak.pct === 100) {
+            elements.analyticsWeakCat.textContent = "Tudo em dia!";
+            elements.analyticsWeakNote.textContent = "100% em todas as áreas";
+        } else {
+            elements.analyticsWeakCat.textContent = report.weak.label;
+            elements.analyticsWeakNote.textContent = `${report.weak.pct}% (${report.weak.done}/${report.weak.total} blocos)`;
+        }
+    } else {
+        elements.analyticsWeakCat.textContent = "—";
+        elements.analyticsWeakNote.textContent = "Sem blocos concluídos ainda";
+    }
+
+    elements.analyticsHoursDone.textContent = formatDurationHours(report.doneMins);
+    elements.analyticsHoursNote.textContent = `de ${formatDurationHours(report.plannedMins)} planejadas`;
+
+    // Category performance horizontal chart
+    elements.analyticsCategoryChart.innerHTML = report.categories.map((item) => {
+        const badgeClass = item.pct >= 80 ? "strong" : item.pct >= 50 ? "mid" : "weak";
+        const badgeText = item.pct >= 80 ? "Mandando bem" : item.pct >= 50 ? "No caminho" : "Atenção";
+        return `
+            <div class="analytics-cat-row" style="--row-color: ${item.color}">
+                <div class="analytics-cat-head">
+                    <div class="analytics-cat-left">
+                        <span class="analytics-cat-dot" aria-hidden="true"></span>
+                        <span class="analytics-cat-name">${escapeHtml(item.label)}</span>
+                        <span class="analytics-status-badge ${badgeClass}">${badgeText}</span>
+                    </div>
+                    <div class="analytics-cat-right">
+                        <small>${item.done}/${item.total} · ${formatDurationHours(item.doneMins)}/${formatDurationHours(item.plannedMins)}</small>
+                        <strong>${item.pct}%</strong>
+                    </div>
+                </div>
+                <div class="analytics-track">
+                    <span style="width: ${item.pct}%"></span>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    // Weekday consistency vertical chart
+    elements.analyticsWeekdayChart.innerHTML = report.days.map((day) => `
+        <div class="analytics-bar-col" title="${day.name}: ${day.done}/${day.total} blocos (${day.pct}%)">
+            <span class="analytics-bar-val">${day.pct}%</span>
+            <div class="analytics-bar-track ${barTierClass(day.pct)} ${day.isToday ? "today" : ""}">
+                <span style="height: ${day.pct ? Math.max(day.pct, 6) : 3}%"></span>
+            </div>
+        </div>
+    `).join("");
+
+    elements.analyticsWeekdayLabels.innerHTML = report.days.map((day) => `
+        <span class="${day.isToday ? "is-today" : ""}">${day.short}</span>
+    `).join("");
+
+    if (report.doneBlocks > 0) {
+        const bestDay = report.days.slice().sort((a, b) => b.pct - a.pct || b.done - a.done)[0];
+        const weakDay = report.days.slice().sort((a, b) => a.pct - b.pct || b.total - a.total)[0];
+        elements.analyticsDayInsight.textContent = `Dia mais forte: ${bestDay.name} (${bestDay.pct}% · ${bestDay.done}/${bestDay.total}) · Menor taxa: ${weakDay.name} (${weakDay.pct}% · ${weakDay.done}/${weakDay.total}).`;
+    } else {
+        elements.analyticsDayInsight.textContent = "Marque os blocos concluídos no Cronograma para acompanhar quais dias da semana você rende melhor.";
+    }
+
+    // Weekly evolution bar chart (saved weeks + current week)
+    const previousWeeks = weeklyHistory
+        .filter((item) => item.weekKey !== report.week.weekKey)
+        .slice(0, 7)
+        .reverse();
+
+    const series = [
+        ...previousWeeks.map((item) => ({
+            label: item.shortLabel,
+            pct: item.overallPct,
+            title: `${item.fullLabel}: ${item.overallPct}% (${item.doneBlocks}/${item.totalBlocks})`,
+            isCurrent: false
+        })),
+        {
+            label: "Atual",
+            pct: report.pct,
+            title: `Semana atual (${report.week.fullLabel}): ${report.pct}% (${report.doneBlocks}/${report.totalBlocks})`,
+            isCurrent: true
+        }
+    ];
+
+    if (previousWeeks.length) {
+        const lastSaved = previousWeeks[previousWeeks.length - 1];
+        const diff = report.pct - lastSaved.overallPct;
+        elements.analyticsTrendBadge.textContent = diff > 0
+            ? `+${diff}% vs. semana anterior`
+            : diff < 0
+                ? `${diff}% vs. semana anterior`
+                : "Igual à semana anterior";
+    } else {
+        elements.analyticsTrendBadge.textContent = "Salve semanas para comparar";
+    }
+
+    elements.analyticsHistoryChart.innerHTML = series.map((item) => `
+        <div class="analytics-bar-col" title="${escapeHtml(item.title)}">
+            <span class="analytics-bar-val">${item.pct}%</span>
+            <div class="analytics-bar-track ${barTierClass(item.pct)} ${item.isCurrent ? "today" : ""}">
+                <span style="height: ${item.pct ? Math.max(item.pct, 6) : 3}%"></span>
+            </div>
+        </div>
+    `).join("");
+
+    elements.analyticsHistoryLabels.innerHTML = series.map((item) => `
+        <span class="${item.isCurrent ? "is-today" : ""}">${escapeHtml(item.label)}</span>
+    `).join("");
+
+    // Saved weeks history list
+    elements.analyticsHistoryCount.textContent = `${weeklyHistory.length} salva(s)`;
+    elements.analyticsHistoryEmpty.hidden = weeklyHistory.length > 0;
+    elements.analyticsHistoryList.innerHTML = weeklyHistory.map((item) => {
+        const savedDate = new Date(item.savedAt).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+        const catPills = (item.categories || []).map((c) => `<span>${escapeHtml(c.label)}: ${c.pct}%</span>`).join("");
+        return `
+            <article class="history-card" data-week-id="${escapeHtml(item.id)}">
+                <div class="history-card-top">
+                    <div>
+                        <strong>Semana ${escapeHtml(item.fullLabel)}</strong>
+                        <small>${item.doneBlocks}/${item.totalBlocks} blocos · ${formatDurationHours(item.doneMins)} cumpridas · ${item.tasksDone}/${item.tasksTotal} tarefas · salvo em ${savedDate}</small>
+                    </div>
+                    <div class="history-card-score">
+                        <span class="history-pct">${item.overallPct}%</span>
+                        <button class="schedule-mini-btn delete" type="button" data-delete-week="${escapeHtml(item.id)}" aria-label="Excluir semana">×</button>
+                    </div>
+                </div>
+                <div class="history-pills">
+                    <span>Melhor: ${escapeHtml(item.bestLabel)} (${item.bestPct}%)</span>
+                    <span>Atenção: ${escapeHtml(item.weakLabel)} (${item.weakPct}%)</span>
+                    ${catPills}
+                </div>
+            </article>
+        `;
+    }).join("");
+
+    elements.analyticsHistoryList.querySelectorAll("[data-delete-week]").forEach((btn) => {
+        btn.addEventListener("click", () => deleteWeekSnapshot(btn.dataset.deleteWeek));
+    });
+}
+
+/* =========================================================
+   Sincronização na Nuvem (GitHub Gist Privado)
+   ========================================================= */
+function loadCloudConfig() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || "{}");
+        return {
+            token: typeof saved.token === "string" ? saved.token.trim() : "",
+            gistId: typeof saved.gistId === "string" ? saved.gistId.trim() : "",
+            lastSyncAt: saved.lastSyncAt || ""
+        };
+    } catch {
+        return { token: "", gistId: "", lastSyncAt: "" };
+    }
+}
+
+function saveCloudConfig() {
+    localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+}
+
+function updateCloudBadge(status = null) {
+    if (!elements.cloudStatusPill) return;
+    const stateMode = status || (cloudConfig.token ? "connected" : "local");
+    elements.cloudStatusPill.classList.remove("connected", "syncing", "error");
+    if (stateMode === "syncing") {
+        elements.cloudStatusPill.textContent = "Sincronizando";
+        elements.cloudStatusPill.classList.add("syncing");
+    } else if (stateMode === "connected") {
+        elements.cloudStatusPill.textContent = "Nuvem ativa";
+        elements.cloudStatusPill.classList.add("connected");
+    } else if (stateMode === "error") {
+        elements.cloudStatusPill.textContent = "Erro nuvem";
+        elements.cloudStatusPill.classList.add("error");
+    } else {
+        elements.cloudStatusPill.textContent = "Local";
+    }
+}
+
+function setCloudMessage(message, type = "") {
+    if (!elements.cloudMessage) return;
+    elements.cloudMessage.textContent = message;
+    elements.cloudMessage.dataset.type = type;
+}
+
+function refreshCloudModalUI() {
+    const connected = Boolean(cloudConfig.token);
+    elements.cloudTokenInput.value = cloudConfig.token || "";
+    elements.cloudGistIdInput.value = cloudConfig.gistId || "";
+    elements.cloudConnectedActions.hidden = !connected;
+    elements.cloudConnectSubmit.textContent = connected ? "Salvar e sincronizar" : "Conectar e sincronizar";
+    elements.cloudModalStatus.classList.toggle("connected", connected);
+
+    if (connected) {
+        const syncTime = cloudConfig.lastSyncAt
+            ? new Date(cloudConfig.lastSyncAt).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })
+            : "pendente";
+        elements.cloudModalStatusTitle.textContent = "Conectado ao GitHub Gist privado";
+        elements.cloudModalStatusDesc.textContent = `Gist: ${cloudConfig.gistId || "será criado ao sincronizar"} · Última sincronização: ${syncTime}.`;
+    } else {
+        elements.cloudModalStatusTitle.textContent = "Modo local";
+        elements.cloudModalStatusDesc.textContent = "Conecte um Gist privado do GitHub para salvar suas tarefas, cronograma, desempenho e finanças na nuvem gratuitamente (sem pausa por inatividade).";
+    }
+}
+
+function openCloudModal() {
+    lastFocusedElement = document.activeElement;
+    setCloudMessage("");
+    elements.cloudTokenInput.type = "password";
+    document.getElementById("toggleCloudToken").textContent = "Mostrar";
+    refreshCloudModalUI();
+    elements.cloudModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    elements.cloudTokenInput.focus();
+}
+
+function closeCloudModal() {
+    elements.cloudModal.hidden = true;
+    document.body.style.overflow = "";
+    lastFocusedElement?.focus();
+}
+
+function toggleCloudTokenVisibility() {
+    const isPassword = elements.cloudTokenInput.type === "password";
+    elements.cloudTokenInput.type = isPassword ? "text" : "password";
+    document.getElementById("toggleCloudToken").textContent = isPassword ? "Ocultar" : "Mostrar";
+}
+
+function githubHeaders(token) {
+    return {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/vnd.github+json",
+        "Content-Type": "application/json"
+    };
+}
+
+function formatCloudError(status, fallback) {
+    if (status === 401) return "Token inválido ou expirado. Gere um novo token no GitHub marcando a permissão 'gist'.";
+    if (status === 403) return "Token sem permissão de 'gist'. Gere um novo token marcando o escopo 'gist'.";
+    if (status === 404) return "Gist não encontrado. Limpe o campo ID do Gist para criar ou localizar automaticamente.";
+    return fallback || "Não foi possível conectar com a nuvem. Verifique sua internet.";
+}
+
+async function findExistingCloudGist(token) {
+    const response = await fetch("https://api.github.com/gists?per_page=100", {
+        headers: githubHeaders(token)
+    });
+    if (!response.ok) {
+        throw new Error(formatCloudError(response.status));
+    }
+    const gists = await response.json();
+    const match = gists.find((gist) => gist.files && gist.files[CLOUD_GIST_FILENAME]);
+    return match ? match.id : "";
+}
+
+async function fetchRemoteGistPayload(token, gistId) {
+    const response = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        headers: githubHeaders(token)
+    });
+    if (!response.ok) {
+        throw new Error(formatCloudError(response.status));
+    }
+    const gist = await response.json();
+    const file = gist.files?.[CLOUD_GIST_FILENAME];
+    if (!file) return null;
+    if (file.truncated && file.raw_url) {
+        const rawResp = await fetch(file.raw_url);
+        if (!rawResp.ok) throw new Error("Falha ao baixar arquivo completo da nuvem.");
+        return JSON.parse(await rawResp.text());
+    }
+    return JSON.parse(file.content || "{}");
+}
+
+async function createOrUpdateCloudGist(token, gistId, payload) {
+    const content = JSON.stringify(payload, null, 2);
+    const body = {
+        description: CLOUD_GIST_DESCRIPTION,
+        files: { [CLOUD_GIST_FILENAME]: { content } }
+    };
+    const isUpdate = Boolean(gistId);
+    if (!isUpdate) body.public = false;
+
+    const url = isUpdate
+        ? `https://api.github.com/gists/${encodeURIComponent(gistId)}`
+        : "https://api.github.com/gists";
+
+    const response = await fetch(url, {
+        method: isUpdate ? "PATCH" : "POST",
+        headers: githubHeaders(token),
+        body: JSON.stringify(body)
+    });
+    if (!response.ok) {
+        throw new Error(formatCloudError(response.status));
+    }
+    const result = await response.json();
+    return result.id;
+}
+
+function scheduleCloudPush() {
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => {
+        pushToCloud({ silent: true });
+    }, 1200);
+}
+
+async function pushToCloud({ silent = false } = {}) {
+    if (!cloudConfig.token || cloudSyncInFlight) return;
+    cloudSyncInFlight = true;
+    updateCloudBadge("syncing");
+    try {
+        if (!cloudConfig.gistId) {
+            cloudConfig.gistId = await findExistingCloudGist(cloudConfig.token);
+        }
+        const payload = buildDataPayload();
+        cloudConfig.gistId = await createOrUpdateCloudGist(cloudConfig.token, cloudConfig.gistId, payload);
+        cloudConfig.lastSyncAt = new Date().toISOString();
+        saveCloudConfig();
+        updateCloudBadge("connected");
+        updateStorageStatus(false);
+        refreshCloudModalUI();
+        if (!silent) {
+            setCloudMessage("Dados enviados para a nuvem com sucesso.", "success");
+            showToast("Dados salvos na nuvem.");
+        }
+    } catch (error) {
+        updateCloudBadge("error");
+        if (!silent) {
+            setCloudMessage(error.message || "Falha ao enviar para a nuvem.");
+            showToast("Erro ao salvar na nuvem.");
+        }
+    } finally {
+        cloudSyncInFlight = false;
+    }
+}
+
+async function pullFromCloud({ forceApply = false, silent = false } = {}) {
+    if (!cloudConfig.token || cloudSyncInFlight) return;
+    cloudSyncInFlight = true;
+    updateCloudBadge("syncing");
+    try {
+        if (!cloudConfig.gistId) {
+            cloudConfig.gistId = await findExistingCloudGist(cloudConfig.token);
+        }
+        if (!cloudConfig.gistId) {
+            cloudSyncInFlight = false;
+            await pushToCloud({ silent });
+            return;
+        }
+        const remote = await fetchRemoteGistPayload(cloudConfig.token, cloudConfig.gistId);
+        const localUpdatedAt = getLocalUpdatedAt();
+        const remoteUpdatedAt = remote?.updatedAt || "";
+
+        if (remote && (forceApply || !localUpdatedAt || remoteUpdatedAt >= localUpdatedAt)) {
+            applyDataPayload(remote, { syncToCloud: false });
+            cloudConfig.lastSyncAt = new Date().toISOString();
+            saveCloudConfig();
+            updateCloudBadge("connected");
+            updateStorageStatus(false);
+            refreshCloudModalUI();
+            if (!silent) {
+                setCloudMessage("Dados baixados da nuvem com sucesso.", "success");
+                showToast("Dados sincronizados da nuvem.");
+            }
+        } else {
+            cloudSyncInFlight = false;
+            await pushToCloud({ silent });
+            return;
+        }
+    } catch (error) {
+        updateCloudBadge("error");
+        if (!silent) {
+            setCloudMessage(error.message || "Falha ao baixar da nuvem.");
+            showToast("Erro ao sincronizar da nuvem.");
+        }
+    } finally {
+        cloudSyncInFlight = false;
+    }
+}
+
+async function syncCloudNow({ silent = false } = {}) {
+    await pullFromCloud({ forceApply: false, silent });
+}
+
+async function initializeCloudSync() {
+    if (!cloudConfig.token) return;
+    await pullFromCloud({ forceApply: false, silent: true });
+}
+
+async function connectAndSyncCloud(event) {
+    event.preventDefault();
+    const token = elements.cloudTokenInput.value.trim();
+    const manualGistId = elements.cloudGistIdInput.value.trim();
+    if (!token) {
+        setCloudMessage("Informe seu token do GitHub com permissão 'gist'.");
+        return;
+    }
+
+    elements.cloudConnectSubmit.disabled = true;
+    elements.cloudConnectSubmit.textContent = "Conectando...";
+    setCloudMessage("");
+
+    const previousConfig = { ...cloudConfig };
+    cloudConfig.token = token;
+    cloudConfig.gistId = manualGistId;
+
+    try {
+        if (!cloudConfig.gistId) {
+            cloudConfig.gistId = await findExistingCloudGist(token);
+        }
+        if (cloudConfig.gistId) {
+            const remote = await fetchRemoteGistPayload(token, cloudConfig.gistId);
+            const localUpdatedAt = getLocalUpdatedAt();
+            if (remote && (!localUpdatedAt || (remote.updatedAt || "") >= localUpdatedAt)) {
+                applyDataPayload(remote, { syncToCloud: false });
+            } else {
+                await createOrUpdateCloudGist(token, cloudConfig.gistId, buildDataPayload());
+            }
+        } else {
+            cloudConfig.gistId = await createOrUpdateCloudGist(token, "", buildDataPayload());
+        }
+
+        cloudConfig.lastSyncAt = new Date().toISOString();
+        saveCloudConfig();
+        updateCloudBadge("connected");
+        updateStorageStatus(false);
+        refreshCloudModalUI();
+        setCloudMessage("Nuvem conectada e sincronizada! Use o mesmo token no celular.", "success");
+        showToast("Nuvem conectada e sincronizada.");
+    } catch (error) {
+        cloudConfig = previousConfig;
+        updateCloudBadge(cloudConfig.token ? "error" : "local");
+        setCloudMessage(error.message || "Não foi possível conectar ao GitHub Gist.");
+    } finally {
+        elements.cloudConnectSubmit.disabled = false;
+        elements.cloudConnectSubmit.textContent = cloudConfig.token ? "Salvar e sincronizar" : "Conectar e sincronizar";
+    }
+}
+
+function disconnectCloud() {
+    if (!confirm("Desconectar a sincronização na nuvem neste dispositivo? Seus dados locais continuam salvos.")) return;
+    clearTimeout(cloudSyncTimer);
+    cloudConfig = { token: "", gistId: "", lastSyncAt: "" };
+    localStorage.removeItem(CLOUD_CONFIG_KEY);
+    updateCloudBadge("local");
+    updateStorageStatus(false);
+    refreshCloudModalUI();
+    setCloudMessage("Nuvem desconectada neste dispositivo.");
+    showToast("Nuvem desconectada.");
 }
