@@ -129,8 +129,8 @@ const SCHEDULE_DAYS = [
     { id: "qua", short: "Qua", name: "Quarta-feira", jsDay: 3, group: "workweek", subtitle: "Descanso da academia · +Jogos" },
     { id: "qui", short: "Qui", name: "Quinta-feira", jsDay: 4, group: "workweek", subtitle: "Expediente 07:30–18h · Treino C" },
     { id: "sex", short: "Sex", name: "Sexta-feira", jsDay: 5, group: "weekend", subtitle: "Trabalho até 12h · Noite livre" },
-    { id: "sab", short: "Sáb", name: "Sábado", jsDay: 6, group: "weekend", subtitle: "Estudo + 5º treino pela manhã" },
-    { id: "dom", short: "Dom", name: "Domingo", jsDay: 0, group: "weekend", subtitle: "Descanso real · Zero aula pesada" }
+    { id: "sab", short: "Sáb", name: "Sábado", jsDay: 6, group: "weekend", subtitle: "Culto 09h–12h · Deus e família" },
+    { id: "dom", short: "Dom", name: "Domingo", jsDay: 0, group: "weekend", subtitle: "Full Stack + 5º treino manhã · Jogos à tarde" }
 ];
 
 const SCHEDULE_CATEGORIES = {
@@ -184,6 +184,7 @@ const DEFAULT_POS_NAMES = {
     pos3: "Engenharia de Software"
 };
 
+const SCHEDULE_SCHEMA_VERSION = 2;
 const CLOUD_CONFIG_KEY = "minha-lista-cloud-config";
 const DATA_META_KEY = "minha-lista-meta";
 const CLOUD_GIST_FILENAME = "minha-lista-dados.json";
@@ -202,6 +203,7 @@ const ANALYTICS_CAT_COLORS = {
 
 migrateLegacyScopedData();
 
+let scheduleUpgradedOnLoad = false;
 let tasks = loadTasks();
 let transactions = loadTransactions();
 let budgets = loadBudgets();
@@ -509,7 +511,12 @@ function applyDataPayload(data, { syncToCloud = false } = {}) {
     }
     if (data.schedule && typeof data.schedule === "object") {
         localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(data.schedule));
+        scheduleUpgradedOnLoad = false;
         scheduleState = loadScheduleState();
+        if (scheduleUpgradedOnLoad) {
+            syncToCloud = true;
+            scheduleUpgradedOnLoad = false;
+        }
     }
     if (Array.isArray(data.weeklyHistory)) {
         weeklyHistory = data.weeklyHistory;
@@ -1178,22 +1185,23 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "sex-10", start: "22:00", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Flexível para sair, descansar ou estender a jogatina" }
             ],
             sab: [
-                { id: "sab-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Sessão matinal mais calma e profunda" },
-                { id: "sab-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila" },
-                { id: "sab-3", start: "09:30", end: "11:15", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos práticos e revisões de Full Stack" },
-                { id: "sab-4", start: "11:15", end: "12:30", cat: "academia", title: "Academia — Treino E", desc: "5º treino: meta semanal de estudos e treino batida" },
-                { id: "sab-5", start: "12:30", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso merecido" },
-                { id: "sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "Jogos — Tarde Gamer", desc: "3h30 livres sem pendências" },
-                { id: "sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Vida social, família, descanso ou mais jogos" }
+                { id: "sab-1", start: "07:30", end: "08:10", cat: "meditacao", title: "Meditação & Devocional", desc: "Oração, leitura bíblica e preparo do coração para o culto" },
+                { id: "sab-2", start: "08:10", end: "09:00", cat: "rotina", title: "Café em Família & Preparo", desc: "Manhã tranquila antes de ir ao culto" },
+                { id: "sab-3", start: "09:00", end: "12:00", cat: "meditacao", title: "Culto na Igreja", desc: "Tempo dedicado a Deus, adoração e comunhão" },
+                { id: "sab-4", start: "12:00", end: "14:00", cat: "lazer", title: "Almoço em Família", desc: "Almoço especial e convivência sem pressa" },
+                { id: "sab-5", start: "14:00", end: "18:00", cat: "lazer", title: "Tarde com Deus & Família", desc: "Tempo de qualidade com a família, comunhão e descanso (sem estudos e sem jogos)" },
+                { id: "sab-6", start: "18:00", end: "22:30", cat: "lazer", title: "Noite em Família & Descanso", desc: "Momento leve em família, gratidão e sono reparador" }
             ],
             dom: [
-                { id: "dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
-                { id: "dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
-                { id: "dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
-                { id: "dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
-                { id: "dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
-                { id: "dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+                { id: "dom-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
+                { id: "dom-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila sem pressa" },
+                { id: "dom-3", start: "09:30", end: "11:15", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos práticos e revisões de Full Stack" },
+                { id: "dom-4", start: "11:15", end: "12:30", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana (fecha a meta de estudos e treinos)" },
+                { id: "dom-5", start: "12:30", end: "14:00", cat: "rotina", title: "Banho & Almoço de Domingo", desc: "Almoço calmo e descanso" },
+                { id: "dom-6", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
+                { id: "dom-7", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila para segunda" },
+                { id: "dom-8", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "dom-9", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
             ]
         },
         presencial: {
@@ -1259,22 +1267,23 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-sex-12", start: "22:15", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Noite flexível" }
             ],
             sab: [
-                { id: "p-sab-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Manhã calma e profunda" },
-                { id: "p-sab-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Sem pressa" },
-                { id: "p-sab-3", start: "09:30", end: "11:20", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos e revisão de Full Stack" },
-                { id: "p-sab-4", start: "11:20", end: "12:35", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana concluído" },
-                { id: "p-sab-5", start: "12:35", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso" },
-                { id: "p-sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "Jogos — Tarde Gamer", desc: "3h30 livres de jogos" },
-                { id: "p-sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Lazer, amigos, família ou mais jogos" }
+                { id: "p-sab-1", start: "07:30", end: "08:10", cat: "meditacao", title: "Meditação & Devocional", desc: "Oração, leitura bíblica e preparo do coração para o culto" },
+                { id: "p-sab-2", start: "08:10", end: "09:00", cat: "rotina", title: "Café em Família & Preparo", desc: "Manhã tranquila antes de ir ao culto" },
+                { id: "p-sab-3", start: "09:00", end: "12:00", cat: "meditacao", title: "Culto na Igreja", desc: "Tempo dedicado a Deus, adoração e comunhão" },
+                { id: "p-sab-4", start: "12:00", end: "14:00", cat: "lazer", title: "Almoço em Família", desc: "Almoço especial e convivência sem pressa" },
+                { id: "p-sab-5", start: "14:00", end: "18:00", cat: "lazer", title: "Tarde com Deus & Família", desc: "Tempo de qualidade com a família, comunhão e descanso (sem estudos e sem jogos)" },
+                { id: "p-sab-6", start: "18:00", end: "22:30", cat: "lazer", title: "Noite em Família & Descanso", desc: "Momento leve em família, gratidão e sono reparador" }
             ],
             dom: [
-                { id: "p-dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
-                { id: "p-dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
-                { id: "p-dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "p-dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
-                { id: "p-dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
-                { id: "p-dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
-                { id: "p-dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+                { id: "p-dom-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
+                { id: "p-dom-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila sem pressa" },
+                { id: "p-dom-3", start: "09:30", end: "11:20", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos e revisão de Full Stack" },
+                { id: "p-dom-4", start: "11:20", end: "12:35", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana concluído" },
+                { id: "p-dom-5", start: "12:35", end: "14:00", cat: "rotina", title: "Banho & Almoço de Domingo", desc: "Almoço calmo e descanso" },
+                { id: "p-dom-6", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
+                { id: "p-dom-7", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila para segunda" },
+                { id: "p-dom-8", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "p-dom-9", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
             ]
         }
     };
@@ -1282,6 +1291,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
 
 function loadScheduleState() {
     const fallback = {
+        scheduleVersion: SCHEDULE_SCHEMA_VERSION,
         mode: "home",
         layout: "week",
         filter: "all",
@@ -1316,6 +1326,25 @@ function loadScheduleState() {
             home: saved.plans?.home || defaultPlans.home,
             presencial: saved.plans?.presencial || defaultPlans.presencial
         };
+        const checked = saved.checked && typeof saved.checked === "object" ? { ...saved.checked } : {};
+
+        if ((saved.scheduleVersion || 1) < SCHEDULE_SCHEMA_VERSION) {
+            const gamesLabel = categoryNames.cs2 || DEFAULT_CATEGORY_NAMES.cs2;
+            const applyCustomGamesLabel = (blocks) => blocks.map((block) => (
+                block.cat === "cs2" && block.title.startsWith("Jogos — ") && gamesLabel !== "Jogos"
+                    ? { ...block, title: block.title.replace(/^Jogos — /, `${gamesLabel} — `) }
+                    : block
+            ));
+            plans.home.sab = applyCustomGamesLabel(defaultPlans.home.sab);
+            plans.home.dom = applyCustomGamesLabel(defaultPlans.home.dom);
+            plans.presencial.sab = applyCustomGamesLabel(defaultPlans.presencial.sab);
+            plans.presencial.dom = applyCustomGamesLabel(defaultPlans.presencial.dom);
+            Object.keys(checked).forEach((key) => {
+                if (/^(home|presencial):(p-)?(sab|dom)-/.test(key)) delete checked[key];
+            });
+            upgraded = true;
+        }
+
         if (upgraded || !hadCustomCategoryNames) {
             ["home", "presencial"].forEach((mode) => {
                 SCHEDULE_DAYS.forEach((day) => {
@@ -1333,6 +1362,7 @@ function loadScheduleState() {
             });
         }
         const loaded = {
+            scheduleVersion: SCHEDULE_SCHEMA_VERSION,
             mode: saved.mode === "presencial" ? "presencial" : "home",
             layout: saved.layout === "day" ? "day" : "week",
             filter: saved.filter || "all",
@@ -1340,10 +1370,11 @@ function loadScheduleState() {
             posNames,
             categoryNames,
             plans,
-            checked: saved.checked && typeof saved.checked === "object" ? saved.checked : {}
+            checked
         };
         if (upgraded || !hadCustomCategoryNames) {
             localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(loaded));
+            scheduleUpgradedOnLoad = true;
         }
         return loaded;
     } catch {
@@ -1791,10 +1822,10 @@ function renderSchedule() {
 function renderScheduleKpis(stats, pct) {
     const posTotal = stats.pos1 + stats.pos2 + stats.pos3;
     const cards = [
-        { label: getCategoryLabel("meditacao"), value: formatDurationHours(stats.meditacao), note: `${stats.meditacaoCount}x manhã`, color: "var(--cat-meditacao)" },
+        { label: getCategoryLabel("meditacao"), value: formatDurationHours(stats.meditacao), note: `${stats.meditacaoCount}x (inclui culto)`, color: "var(--cat-meditacao)" },
         { label: "3 Pós-Grad.", value: formatDurationHours(posTotal), note: stats.posplan ? `+ ${formatDurationHours(stats.posplan)} plan.` : "Distribuídas", color: "var(--cat-pos1)" },
         { label: getCategoryLabel("academia"), value: `${stats.academiaCount}x / sem`, note: formatDurationHours(stats.academia), color: "var(--cat-academia)" },
-        { label: getCategoryLabel("cs2"), value: formatDurationHours(stats.cs2), note: "Diário + FDS", color: "var(--cat-cs2)" },
+        { label: getCategoryLabel("cs2"), value: formatDurationHours(stats.cs2), note: "Seg–Sex + Dom", color: "var(--cat-cs2)" },
         { label: getCategoryLabel("trabalho"), value: formatDurationHours(stats.trabalho), note: "Seg–Qui 18h · Sex 12h", color: "var(--cat-trabalho)" },
         { label: "Concluídos", value: `${pct}%`, note: `${stats.trackableDone} de ${stats.trackableTotal} blocos`, color: "var(--accent)" }
     ];
@@ -1967,7 +1998,7 @@ function renderScheduleBoard() {
             <section class="schedule-group">
                 <div class="schedule-group-heading">
                     <span class="eyebrow">Sexta a Domingo · Meio expediente + Fim de semana</span>
-                    <small>Blocos práticos das pós, 4º e 5º treinos e jogos livres</small>
+                    <small>Sábado para Deus e família · Domingo fecha Full Stack, 5º treino e jogos</small>
                 </div>
                 <div class="schedule-grid-weekend">
                     ${weekend.map((day) => renderScheduleDayCard(day, todayId)).join("")}
@@ -2631,6 +2662,10 @@ async function syncCloudNow({ silent = false } = {}) {
 
 async function initializeCloudSync() {
     if (!cloudConfig.token) return;
+    if (scheduleUpgradedOnLoad) {
+        scheduleUpgradedOnLoad = false;
+        markLocalDataChanged(false);
+    }
     await pullFromCloud({ forceApply: false, silent: true });
 }
 
