@@ -153,10 +153,16 @@ const SCHEDULE_FILTERS = [
     { id: "rotina", label: "Rotina & Lazer" }
 ];
 
-const DEFAULT_POS_NAMES = {
+const LEGACY_POS_NAMES = {
     pos1: "Pós 1: PHP / Java",
     pos2: "Pós 2: Full Stack",
     pos3: "Pós 3: Programação"
+};
+
+const DEFAULT_POS_NAMES = {
+    pos1: "Desenvolvimento de Sistemas com Java e PHP",
+    pos2: "Desenvolvimento Full Stack",
+    pos3: "Engenharia de Software"
 };
 
 const CLOUD_CONFIG_KEY = "minha-lista-cloud-config";
@@ -1101,7 +1107,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "qua-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Início de dia tranquilo" },
                 { id: "qua-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
                 { id: "qua-4", start: "18:00", end: "18:45", cat: "rotina", title: "Descanso, Banho & Jantar", desc: "Dia off da academia para recuperação muscular" },
-                { id: "qua-5", start: "18:45", end: "20:30", cat: "pos3", title: names.pos3, desc: "Bloco principal da 3ª pós: aulas gravadas + anotações" },
+                { id: "qua-5", start: "18:45", end: "20:30", cat: "pos3", title: names.pos3, desc: "Bloco teórico de Engenharia de Software: aulas gravadas + anotações" },
                 { id: "qua-6", start: "20:30", end: "22:45", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "Maior janela útil da semana: 2 a 3 partidas completas" },
                 { id: "qua-7", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00" }
             ],
@@ -1111,7 +1117,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "qui-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
                 { id: "qui-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino C", desc: "3º treino após descanso de quarta" },
                 { id: "qui-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino e pausa rápida" },
-                { id: "qui-6", start: "19:50", end: "21:05", cat: "pos3", title: names.pos3, desc: "Bloco prático: exercícios, código e revisão de Quarta" },
+                { id: "qui-6", start: "19:50", end: "21:05", cat: "pos3", title: names.pos3, desc: "Bloco prático de Engenharia de Software: exercícios, modelagem e revisão" },
                 { id: "qui-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
                 { id: "qui-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00 — amanhã o trabalho termina às 12h" }
             ],
@@ -1178,7 +1184,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-qua-4", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho Presencial", desc: "Expediente principal (com almoço)" },
                 { id: "p-qua-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento (Volta)", desc: "Retorno direto para casa (dia off de treino)" },
                 { id: "p-qua-6", start: "18:30", end: "19:10", cat: "rotina", title: "Banho & Jantar Cedo", desc: "Recuperação muscular no meio da semana" },
-                { id: "p-qua-7", start: "19:10", end: "21:00", cat: "pos3", title: names.pos3, desc: "Bloco principal da 3ª pós: aulas + anotações" },
+                { id: "p-qua-7", start: "19:10", end: "21:00", cat: "pos3", title: names.pos3, desc: "Bloco teórico de Engenharia de Software: aulas + anotações" },
                 { id: "p-qua-8", start: "21:00", end: "22:35", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "2 partidas tranquilas no meio da semana" },
                 { id: "p-qua-9", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50" }
             ],
@@ -1190,7 +1196,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-qui-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento → Academia", desc: "Ir direto do trabalho" },
                 { id: "p-qui-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino C", desc: "3º treino focado de 60 min" },
                 { id: "p-qui-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Recuperação rápida" },
-                { id: "p-qui-8", start: "20:05", end: "21:15", cat: "pos3", title: names.pos3, desc: "Bloco prático: exercícios e revisão de Quarta" },
+                { id: "p-qui-8", start: "20:05", end: "21:15", cat: "pos3", title: names.pos3, desc: "Bloco prático de Engenharia de Software: exercícios e revisão" },
                 { id: "p-qui-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
                 { id: "p-qui-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 — sexta termina às 12h" }
             ],
@@ -1243,20 +1249,44 @@ function loadScheduleState() {
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey("cronograma-semanal")));
         if (!saved || typeof saved !== "object") return fallback;
-        const posNames = { ...DEFAULT_POS_NAMES, ...(saved.posNames || {}) };
+        const rawPosNames = { ...DEFAULT_POS_NAMES, ...(saved.posNames || {}) };
+        const posNames = { ...rawPosNames };
+        let upgradedLegacyNames = false;
+        ["pos1", "pos2", "pos3"].forEach((key) => {
+            if (posNames[key] === LEGACY_POS_NAMES[key]) {
+                posNames[key] = DEFAULT_POS_NAMES[key];
+                upgradedLegacyNames = true;
+            }
+        });
         const defaultPlans = createDefaultSchedulePlans(posNames);
-        return {
+        const plans = {
+            home: saved.plans?.home || defaultPlans.home,
+            presencial: saved.plans?.presencial || defaultPlans.presencial
+        };
+        if (upgradedLegacyNames) {
+            ["home", "presencial"].forEach((mode) => {
+                SCHEDULE_DAYS.forEach((day) => {
+                    (plans[mode][day.id] || []).forEach((block) => {
+                        if (LEGACY_POS_NAMES[block.cat] && block.title === LEGACY_POS_NAMES[block.cat]) {
+                            block.title = posNames[block.cat];
+                        }
+                    });
+                });
+            });
+        }
+        const loaded = {
             mode: saved.mode === "presencial" ? "presencial" : "home",
             layout: saved.layout === "day" ? "day" : "week",
             filter: saved.filter || "all",
             selectedDay: SCHEDULE_DAYS.some((d) => d.id === saved.selectedDay) ? saved.selectedDay : getCurrentWeekdayId(),
             posNames,
-            plans: {
-                home: saved.plans?.home || defaultPlans.home,
-                presencial: saved.plans?.presencial || defaultPlans.presencial
-            },
+            plans,
             checked: saved.checked && typeof saved.checked === "object" ? saved.checked : {}
         };
+        if (upgradedLegacyNames) {
+            localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(loaded));
+        }
+        return loaded;
     } catch {
         return fallback;
     }

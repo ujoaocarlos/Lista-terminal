@@ -1928,6 +1928,7 @@ body[data-theme="dark"] {
     font-size: 13px;
     font-weight: 700;
     color: var(--text);
+    line-height: 1.3;
 }
 
 .schedule-pos-hours {
@@ -2371,11 +2372,9 @@ body[data-theme="dark"] {
 }
 
 .analytics-kpi-card strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 650;
+    line-height: 1.25;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
 }
