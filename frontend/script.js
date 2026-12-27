@@ -219,6 +219,7 @@ let toastTimer;
 let cloudSyncTimer = null;
 let cloudSyncInFlight = false;
 let cloudDirty = false;
+let cloudPendingPush = false;
 let lastVisibilityCheck = Date.now();
 let lastFocusedElement = null;
 
@@ -2681,6 +2682,7 @@ function formatCloudError(status, fallback) {
 
 async function findExistingCloudGist(token) {
     const response = await fetch("https://api.github.com/gists?per_page=100", {
+        cache: "no-store",
         headers: githubHeaders(token)
     });
     if (!response.ok) {
@@ -2693,6 +2695,7 @@ async function findExistingCloudGist(token) {
 
 async function fetchRemoteGistPayload(token, gistId) {
     const response = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
+        cache: "no-store",
         headers: githubHeaders(token)
     });
     if (!response.ok) {
@@ -2702,7 +2705,7 @@ async function fetchRemoteGistPayload(token, gistId) {
     const file = gist.files?.[CLOUD_GIST_FILENAME];
     if (!file) return null;
     if (file.truncated && file.raw_url) {
-        const rawResp = await fetch(file.raw_url);
+        const rawResp = await fetch(file.raw_url, { cache: "no-store" });
         if (!rawResp.ok) throw new Error("Falha ao baixar arquivo completo da nuvem.");
         return JSON.parse(await rawResp.text());
     }
@@ -2738,13 +2741,19 @@ function scheduleCloudPush() {
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = setTimeout(() => {
         pushToCloud({ silent: true });
-    }, 800);
+    }, 600);
 }
 
 async function pushToCloud({ silent = false } = {}) {
-    if (!cloudConfig.token || cloudSyncInFlight) return;
+    if (!cloudConfig.token) return;
+    if (cloudSyncInFlight) {
+        cloudPendingPush = true;
+        return;
+    }
     cloudSyncInFlight = true;
+    cloudPendingPush = false;
     updateCloudBadge("syncing");
+    const snapshotUpdatedAt = getLocalUpdatedAt();
     try {
         if (!cloudConfig.gistId) {
             cloudConfig.gistId = await findExistingCloudGist(cloudConfig.token);
@@ -2752,7 +2761,9 @@ async function pushToCloud({ silent = false } = {}) {
         const payload = buildDataPayload();
         cloudConfig.gistId = await createOrUpdateCloudGist(cloudConfig.token, cloudConfig.gistId, payload);
         cloudConfig.lastSyncAt = new Date().toISOString();
-        cloudDirty = false;
+        if (getLocalUpdatedAt() === snapshotUpdatedAt && !cloudPendingPush) {
+            cloudDirty = false;
+        }
         saveCloudConfig();
         updateCloudBadge("connected");
         updateStorageStatus(false);
@@ -2763,12 +2774,19 @@ async function pushToCloud({ silent = false } = {}) {
         }
     } catch (error) {
         updateCloudBadge("error");
+        if (elements.storageStatus) {
+            elements.storageStatus.textContent = "Falha ao salvar na nuvem. Abra 'Sincronizar na nuvem'.";
+        }
         if (!silent) {
             setCloudMessage(error.message || "Falha ao enviar para a nuvem.");
             showToast("Erro ao salvar na nuvem.");
         }
     } finally {
         cloudSyncInFlight = false;
+        if (cloudPendingPush || cloudDirty) {
+            cloudPendingPush = false;
+            scheduleCloudPush();
+        }
     }
 }
 
@@ -2789,7 +2807,7 @@ async function pullFromCloud({ forceApply = false, silent = false } = {}) {
         const localUpdatedAt = getLocalUpdatedAt();
         const remoteUpdatedAt = remote?.updatedAt || "";
 
-        if (remote && (forceApply || !localUpdatedAt || remoteUpdatedAt >= localUpdatedAt)) {
+        if (remote && (forceApply || (!cloudDirty && (!localUpdatedAt || remoteUpdatedAt >= localUpdatedAt)))) {
             applyDataPayload(remote, { syncToCloud: false });
             cloudConfig.lastSyncAt = new Date().toISOString();
             saveCloudConfig();
@@ -2813,6 +2831,10 @@ async function pullFromCloud({ forceApply = false, silent = false } = {}) {
         }
     } finally {
         cloudSyncInFlight = false;
+        if (cloudPendingPush || cloudDirty) {
+            cloudPendingPush = false;
+            scheduleCloudPush();
+        }
     }
 }
 
