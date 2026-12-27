@@ -107,7 +107,10 @@ const elements = {
     cloudGistIdInput: document.getElementById("cloudGistIdInput"),
     cloudMessage: document.getElementById("cloudMessage"),
     cloudConnectedActions: document.getElementById("cloudConnectedActions"),
-    cloudConnectSubmit: document.getElementById("cloudConnectSubmit")
+    cloudConnectSubmit: document.getElementById("cloudConnectSubmit"),
+    categoryModal: document.getElementById("categoryModal"),
+    categoryForm: document.getElementById("categoryForm"),
+    categoryEditorGrid: document.getElementById("categoryEditorGrid")
 };
 
 const counts = {
@@ -123,7 +126,7 @@ const counts = {
 const SCHEDULE_DAYS = [
     { id: "seg", short: "Seg", name: "Segunda-feira", jsDay: 1, group: "workweek", subtitle: "Expediente 07:30–18h · Treino A" },
     { id: "ter", short: "Ter", name: "Terça-feira", jsDay: 2, group: "workweek", subtitle: "Expediente 07:30–18h · Treino B" },
-    { id: "qua", short: "Qua", name: "Quarta-feira", jsDay: 3, group: "workweek", subtitle: "Descanso da academia · +CS2" },
+    { id: "qua", short: "Qua", name: "Quarta-feira", jsDay: 3, group: "workweek", subtitle: "Descanso da academia · +Jogos" },
     { id: "qui", short: "Qui", name: "Quinta-feira", jsDay: 4, group: "workweek", subtitle: "Expediente 07:30–18h · Treino C" },
     { id: "sex", short: "Sex", name: "Sexta-feira", jsDay: 5, group: "weekend", subtitle: "Trabalho até 12h · Noite livre" },
     { id: "sab", short: "Sáb", name: "Sábado", jsDay: 6, group: "weekend", subtitle: "Estudo + 5º treino pela manhã" },
@@ -131,26 +134,42 @@ const SCHEDULE_DAYS = [
 ];
 
 const SCHEDULE_CATEGORIES = {
-    meditacao: { label: "Meditação", filterGroup: "meditacao", tag: "meditação", priority: "high", trackable: true },
-    trabalho: { label: "Trabalho", filterGroup: "trabalho", tag: "trabalho", priority: "normal", trackable: true },
-    pos1: { label: "Pós 1", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
-    pos2: { label: "Pós 2", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
-    pos3: { label: "Pós 3", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
-    posplan: { label: "Planejamento", filterGroup: "pos", tag: "pós-graduação", priority: "normal", trackable: true },
-    academia: { label: "Academia", filterGroup: "academia", tag: "academia", priority: "normal", trackable: true },
-    cs2: { label: "CS2", filterGroup: "cs2", tag: "cs2", priority: "low", trackable: true },
-    rotina: { label: "Rotina", filterGroup: "rotina", tag: "rotina", priority: "low", trackable: false },
-    lazer: { label: "Lazer", filterGroup: "rotina", tag: "lazer", priority: "low", trackable: false }
+    meditacao: { label: "Meditação", filterGroup: "meditacao", tag: "meditação", priority: "high", trackable: true, color: "var(--cat-meditacao)" },
+    trabalho: { label: "Trabalho", filterGroup: "trabalho", tag: "trabalho", priority: "normal", trackable: true, color: "var(--cat-trabalho)" },
+    pos1: { label: "Pós 1", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true, color: "var(--cat-pos1)" },
+    pos2: { label: "Pós 2", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true, color: "var(--cat-pos2)" },
+    pos3: { label: "Pós 3", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true, color: "var(--cat-pos3)" },
+    posplan: { label: "Planejamento", filterGroup: "pos", tag: "pós-graduação", priority: "normal", trackable: true, color: "var(--cat-pos1)" },
+    academia: { label: "Academia", filterGroup: "academia", tag: "academia", priority: "normal", trackable: true, color: "var(--cat-academia)" },
+    cs2: { label: "Jogos", filterGroup: "cs2", tag: "jogos", priority: "low", trackable: true, color: "var(--cat-cs2)" },
+    rotina: { label: "Rotina", filterGroup: "rotina", tag: "rotina", priority: "low", trackable: false, color: "var(--faint)" },
+    lazer: { label: "Lazer", filterGroup: "rotina", tag: "lazer", priority: "low", trackable: false, color: "var(--cat-lazer)" }
 };
 
-const SCHEDULE_FILTERS = [
-    { id: "all", label: "Tudo" },
-    { id: "meditacao", label: "Meditação" },
-    { id: "pos", label: "3 Pós-Graduações" },
-    { id: "academia", label: "Academia" },
-    { id: "cs2", label: "CS2" },
-    { id: "trabalho", label: "Trabalho" },
-    { id: "rotina", label: "Rotina & Lazer" }
+const DEFAULT_CATEGORY_NAMES = {
+    meditacao: "Meditação",
+    trabalho: "Trabalho",
+    pos1: "Desenvolvimento de Sistemas com Java e PHP",
+    pos2: "Desenvolvimento Full Stack",
+    pos3: "Engenharia de Software",
+    posplan: "Planejamento",
+    academia: "Academia",
+    cs2: "Jogos",
+    rotina: "Rotina",
+    lazer: "Lazer"
+};
+
+const CATEGORY_EDITOR_ORDER = [
+    { key: "cs2", hint: "Jogos / entretenimento" },
+    { key: "meditacao", hint: "Prática matinal" },
+    { key: "academia", hint: "Treinos" },
+    { key: "trabalho", hint: "Expediente" },
+    { key: "pos1", hint: "1ª Pós-graduação" },
+    { key: "pos2", hint: "2ª Pós-graduação" },
+    { key: "pos3", hint: "3ª Pós-graduação" },
+    { key: "posplan", hint: "Revisão semanal" },
+    { key: "rotina", hint: "Refeições / sono" },
+    { key: "lazer", hint: "Tempo livre" }
 ];
 
 const LEGACY_POS_NAMES = {
@@ -286,6 +305,7 @@ function initializeEvents() {
         if (event.key === "Escape" && !elements.taskModal.hidden) closeModal();
         if (event.key === "Escape" && !elements.financeModal.hidden) closeFinanceModal();
         if (event.key === "Escape" && !elements.scheduleModal.hidden) closeScheduleModal();
+        if (event.key === "Escape" && !elements.categoryModal.hidden) closeCategoryModal();
         if (event.key === "Escape" && !elements.cloudModal.hidden) closeCloudModal();
     });
 
@@ -370,6 +390,14 @@ function initializeEvents() {
     document.getElementById("resetScheduleChecks").addEventListener("click", resetScheduleChecks);
     document.getElementById("restoreDefaultSchedule").addEventListener("click", restoreDefaultSchedule);
     document.getElementById("syncTodayToTasks").addEventListener("click", syncTodayScheduleToTasks);
+    document.getElementById("openCategoryModal").addEventListener("click", openCategoryModal);
+    document.getElementById("closeCategoryModal").addEventListener("click", closeCategoryModal);
+    document.getElementById("cancelCategories").addEventListener("click", closeCategoryModal);
+    elements.categoryModal.addEventListener("click", (event) => {
+        if (event.target === elements.categoryModal) closeCategoryModal();
+    });
+    elements.categoryForm.addEventListener("submit", saveCategoryNames);
+    document.getElementById("resetCategoryNames").addEventListener("click", resetCategoryNames);
 
     let scheduleLastMobile = window.innerWidth <= 600;
     window.addEventListener("resize", () => {
@@ -1105,7 +1133,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "seg-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino A", desc: "Corte imediato do trabalho para zerar o estresse" },
                 { id: "seg-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Refeição pós-treino leve antes de estudar" },
                 { id: "seg-6", start: "19:50", end: "21:05", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações dos pontos-chave" },
-                { id: "seg-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas (última fila até 22:05)" },
+                { id: "seg-7", start: "21:05", end: "22:45", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "CS2 ou outros jogos · 1 a 2 partidas (evitar fila após 22:05)" },
                 { id: "seg-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Desligar telas às 23:00 (7h de sono até 06:00)" }
             ],
             ter: [
@@ -1115,7 +1143,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "ter-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino B", desc: "2º treino da semana" },
                 { id: "ter-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Recuperação pós-treino" },
                 { id: "ter-6", start: "19:50", end: "21:05", cat: "pos2", title: names.pos2, desc: "Aulas gravadas + anotações rápidas" },
-                { id: "ter-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas competitivas/Premier" },
+                { id: "ter-7", start: "21:05", end: "22:45", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "CS2 ou outros jogos · 1 a 2 partidas" },
                 { id: "ter-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00" }
             ],
             qua: [
@@ -1124,7 +1152,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "qua-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
                 { id: "qua-4", start: "18:00", end: "18:45", cat: "rotina", title: "Descanso, Banho & Jantar", desc: "Dia off da academia para recuperação muscular" },
                 { id: "qua-5", start: "18:45", end: "20:30", cat: "pos3", title: names.pos3, desc: "Bloco teórico de Engenharia de Software: aulas gravadas + anotações" },
-                { id: "qua-6", start: "20:30", end: "22:45", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "Maior janela útil da semana: 2 a 3 partidas completas" },
+                { id: "qua-6", start: "20:30", end: "22:45", cat: "cs2", title: "Jogos — Sessão Estendida", desc: "Maior janela útil da semana para jogar com calma" },
                 { id: "qua-7", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00" }
             ],
             qui: [
@@ -1134,7 +1162,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "qui-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino C", desc: "3º treino após descanso de quarta" },
                 { id: "qui-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino e pausa rápida" },
                 { id: "qui-6", start: "19:50", end: "21:05", cat: "pos3", title: names.pos3, desc: "Bloco prático de Engenharia de Software: exercícios, modelagem e revisão" },
-                { id: "qui-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "qui-7", start: "21:05", end: "22:45", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "1 a 2 partidas ou campanha/co-op" },
                 { id: "qui-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00 — amanhã o trabalho termina às 12h" }
             ],
             sex: [
@@ -1146,8 +1174,8 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "sex-6", start: "15:15", end: "15:45", cat: "rotina", title: "Café / Pré-treino", desc: "Transição para o treino" },
                 { id: "sex-7", start: "15:45", end: "17:00", cat: "academia", title: "Academia — Treino D", desc: "4º treino sem pressa e academia mais vazia" },
                 { id: "sex-8", start: "17:00", end: "18:00", cat: "rotina", title: "Banho & Jantar", desc: "Abertura oficial do fim de semana" },
-                { id: "sex-9", start: "18:00", end: "22:00", cat: "cs2", title: "CS2 — Sexta à Noite", desc: "4h livres para grindar Premier ou jogar com squad" },
-                { id: "sex-10", start: "22:00", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Flexível para sair, descansar ou estender no CS2" }
+                { id: "sex-9", start: "18:00", end: "22:00", cat: "cs2", title: "Jogos — Sexta à Noite", desc: "4h livres para jogar CS2, squad ou outros jogos" },
+                { id: "sex-10", start: "22:00", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Flexível para sair, descansar ou estender a jogatina" }
             ],
             sab: [
                 { id: "sab-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Sessão matinal mais calma e profunda" },
@@ -1155,14 +1183,14 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "sab-3", start: "09:30", end: "11:15", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos práticos e revisões de Full Stack" },
                 { id: "sab-4", start: "11:15", end: "12:30", cat: "academia", title: "Academia — Treino E", desc: "5º treino: meta semanal de estudos e treino batida" },
                 { id: "sab-5", start: "12:30", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso merecido" },
-                { id: "sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "CS2 — Tarde Gamer", desc: "3h30 livres sem pendências" },
-                { id: "sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Vida social, família, descanso ou mais CS2" }
+                { id: "sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "Jogos — Tarde Gamer", desc: "3h30 livres sem pendências" },
+                { id: "sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Vida social, família, descanso ou mais jogos" }
             ],
             dom: [
                 { id: "dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
                 { id: "dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
                 { id: "dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "CS2 — Sessão de Domingo", desc: "4h livres para treino de mira e partidas" },
+                { id: "dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
                 { id: "dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
                 { id: "dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
                 { id: "dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
@@ -1178,7 +1206,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-seg-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino A", desc: "Treino objetivo e intenso de 60 min" },
                 { id: "p-seg-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Refeição prática pós-treino" },
                 { id: "p-seg-8", start: "20:05", end: "21:15", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações" },
-                { id: "p-seg-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas (última fila até 21:55)" },
+                { id: "p-seg-9", start: "21:15", end: "22:35", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "CS2 ou outros jogos (evitar fila nova após 21:55)" },
                 { id: "p-seg-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 (~6h45 de sono)" }
             ],
             ter: [
@@ -1190,7 +1218,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-ter-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino B", desc: "2º treino focado de 60 min" },
                 { id: "p-ter-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino rápido" },
                 { id: "p-ter-8", start: "20:05", end: "21:15", cat: "pos2", title: names.pos2, desc: "Aulas gravadas + anotações" },
-                { id: "p-ter-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "p-ter-9", start: "21:15", end: "22:35", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "1 a 2 partidas ou sessão casual" },
                 { id: "p-ter-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50" }
             ],
             qua: [
@@ -1201,7 +1229,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-qua-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento (Volta)", desc: "Retorno direto para casa (dia off de treino)" },
                 { id: "p-qua-6", start: "18:30", end: "19:10", cat: "rotina", title: "Banho & Jantar Cedo", desc: "Recuperação muscular no meio da semana" },
                 { id: "p-qua-7", start: "19:10", end: "21:00", cat: "pos3", title: names.pos3, desc: "Bloco teórico de Engenharia de Software: aulas + anotações" },
-                { id: "p-qua-8", start: "21:00", end: "22:35", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "2 partidas tranquilas no meio da semana" },
+                { id: "p-qua-8", start: "21:00", end: "22:35", cat: "cs2", title: "Jogos — Sessão Estendida", desc: "Sessão mais longa no meio da semana" },
                 { id: "p-qua-9", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50" }
             ],
             qui: [
@@ -1213,7 +1241,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-qui-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino C", desc: "3º treino focado de 60 min" },
                 { id: "p-qui-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Recuperação rápida" },
                 { id: "p-qui-8", start: "20:05", end: "21:15", cat: "pos3", title: names.pos3, desc: "Bloco prático de Engenharia de Software: exercícios e revisão" },
-                { id: "p-qui-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "p-qui-9", start: "21:15", end: "22:35", cat: "cs2", title: "Jogos — Sessão Noturna", desc: "1 a 2 partidas ou campanha" },
                 { id: "p-qui-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 — sexta termina às 12h" }
             ],
             sex: [
@@ -1227,7 +1255,7 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-sex-8", start: "15:35", end: "16:00", cat: "rotina", title: "Café / Pré-treino", desc: "Transição para o treino" },
                 { id: "p-sex-9", start: "16:00", end: "17:15", cat: "academia", title: "Academia — Treino D", desc: "4º treino sem pressa" },
                 { id: "p-sex-10", start: "17:15", end: "18:15", cat: "rotina", title: "Banho & Jantar", desc: "Início oficial do fim de semana" },
-                { id: "p-sex-11", start: "18:15", end: "22:15", cat: "cs2", title: "CS2 — Sexta à Noite", desc: "4h livres para jogar sem culpa" },
+                { id: "p-sex-11", start: "18:15", end: "22:15", cat: "cs2", title: "Jogos — Sexta à Noite", desc: "4h livres para jogar sem culpa" },
                 { id: "p-sex-12", start: "22:15", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Noite flexível" }
             ],
             sab: [
@@ -1236,14 +1264,14 @@ function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
                 { id: "p-sab-3", start: "09:30", end: "11:20", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos e revisão de Full Stack" },
                 { id: "p-sab-4", start: "11:20", end: "12:35", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana concluído" },
                 { id: "p-sab-5", start: "12:35", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso" },
-                { id: "p-sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "CS2 — Tarde Gamer", desc: "3h30 livres de partidas" },
-                { id: "p-sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Lazer, amigos, família ou mais CS2" }
+                { id: "p-sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "Jogos — Tarde Gamer", desc: "3h30 livres de jogos" },
+                { id: "p-sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Lazer, amigos, família ou mais jogos" }
             ],
             dom: [
                 { id: "p-dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
                 { id: "p-dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
                 { id: "p-dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
-                { id: "p-dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "CS2 — Sessão de Domingo", desc: "4h livres para treino de mira e partidas" },
+                { id: "p-dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "Jogos — Sessão de Domingo", desc: "4h livres para jogar sem culpa" },
                 { id: "p-dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
                 { id: "p-dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
                 { id: "p-dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
@@ -1259,6 +1287,7 @@ function loadScheduleState() {
         filter: "all",
         selectedDay: getCurrentWeekdayId(),
         posNames: { ...DEFAULT_POS_NAMES },
+        categoryNames: { ...DEFAULT_CATEGORY_NAMES },
         plans: createDefaultSchedulePlans(DEFAULT_POS_NAMES),
         checked: {}
     };
@@ -1267,24 +1296,37 @@ function loadScheduleState() {
         if (!saved || typeof saved !== "object") return fallback;
         const rawPosNames = { ...DEFAULT_POS_NAMES, ...(saved.posNames || {}) };
         const posNames = { ...rawPosNames };
-        let upgradedLegacyNames = false;
+        let upgraded = false;
         ["pos1", "pos2", "pos3"].forEach((key) => {
             if (posNames[key] === LEGACY_POS_NAMES[key]) {
                 posNames[key] = DEFAULT_POS_NAMES[key];
-                upgradedLegacyNames = true;
+                upgraded = true;
             }
         });
+        const hadCustomCategoryNames = Boolean(saved.categoryNames && typeof saved.categoryNames === "object");
+        const categoryNames = {
+            ...DEFAULT_CATEGORY_NAMES,
+            ...(saved.categoryNames || {}),
+            pos1: posNames.pos1,
+            pos2: posNames.pos2,
+            pos3: posNames.pos3
+        };
         const defaultPlans = createDefaultSchedulePlans(posNames);
         const plans = {
             home: saved.plans?.home || defaultPlans.home,
             presencial: saved.plans?.presencial || defaultPlans.presencial
         };
-        if (upgradedLegacyNames) {
+        if (upgraded || !hadCustomCategoryNames) {
             ["home", "presencial"].forEach((mode) => {
                 SCHEDULE_DAYS.forEach((day) => {
                     (plans[mode][day.id] || []).forEach((block) => {
                         if (LEGACY_POS_NAMES[block.cat] && block.title === LEGACY_POS_NAMES[block.cat]) {
                             block.title = posNames[block.cat];
+                            upgraded = true;
+                        }
+                        if (!hadCustomCategoryNames && block.cat === "cs2" && typeof block.title === "string" && block.title.startsWith("CS2 — ")) {
+                            block.title = block.title.replace(/^CS2 — /, `${categoryNames.cs2} — `);
+                            upgraded = true;
                         }
                     });
                 });
@@ -1296,16 +1338,36 @@ function loadScheduleState() {
             filter: saved.filter || "all",
             selectedDay: SCHEDULE_DAYS.some((d) => d.id === saved.selectedDay) ? saved.selectedDay : getCurrentWeekdayId(),
             posNames,
+            categoryNames,
             plans,
             checked: saved.checked && typeof saved.checked === "object" ? saved.checked : {}
         };
-        if (upgradedLegacyNames) {
+        if (upgraded || !hadCustomCategoryNames) {
             localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(loaded));
         }
         return loaded;
     } catch {
         return fallback;
     }
+}
+
+function getCategoryLabel(catKey) {
+    if (catKey === "pos1" || catKey === "pos2" || catKey === "pos3") {
+        return scheduleState?.posNames?.[catKey] || scheduleState?.categoryNames?.[catKey] || DEFAULT_CATEGORY_NAMES[catKey];
+    }
+    return scheduleState?.categoryNames?.[catKey] || DEFAULT_CATEGORY_NAMES[catKey] || SCHEDULE_CATEGORIES[catKey]?.label || catKey;
+}
+
+function getScheduleFilters() {
+    return [
+        { id: "all", label: "Tudo" },
+        { id: "meditacao", label: getCategoryLabel("meditacao") },
+        { id: "pos", label: "3 Pós-Graduações" },
+        { id: "academia", label: getCategoryLabel("academia") },
+        { id: "cs2", label: getCategoryLabel("cs2") },
+        { id: "trabalho", label: getCategoryLabel("trabalho") },
+        { id: "rotina", label: `${getCategoryLabel("rotina")} & ${getCategoryLabel("lazer")}` }
+    ];
 }
 
 function persistScheduleState() {
@@ -1417,15 +1479,9 @@ function commitRenamePos(posKey) {
         const prevName = scheduleState.posNames[posKey];
         if (nextName && nextName !== prevName) {
             scheduleState.posNames[posKey] = nextName;
-            ["home", "presencial"].forEach((mode) => {
-                SCHEDULE_DAYS.forEach((day) => {
-                    (scheduleState.plans[mode][day.id] || []).forEach((block) => {
-                        if (block.cat === posKey && block.title === prevName) {
-                            block.title = nextName;
-                        }
-                    });
-                });
-            });
+            if (!scheduleState.categoryNames) scheduleState.categoryNames = { ...DEFAULT_CATEGORY_NAMES };
+            scheduleState.categoryNames[posKey] = nextName;
+            renameBlocksForCategory(posKey, prevName, nextName);
             persistScheduleState();
             showToast("Nome da pós atualizado.");
         }
@@ -1434,11 +1490,96 @@ function commitRenamePos(posKey) {
     renderSchedule();
 }
 
+function renameBlocksForCategory(catKey, prevName, nextName) {
+    if (!prevName || !nextName || prevName === nextName) return;
+    ["home", "presencial"].forEach((mode) => {
+        SCHEDULE_DAYS.forEach((day) => {
+            (scheduleState.plans[mode][day.id] || []).forEach((block) => {
+                if (block.cat !== catKey || typeof block.title !== "string") return;
+                if (block.title === prevName) {
+                    block.title = nextName;
+                } else if (block.title.startsWith(`${prevName} — `)) {
+                    block.title = `${nextName} — ${block.title.slice(prevName.length + 3)}`;
+                }
+            });
+        });
+    });
+}
+
+function openCategoryModal() {
+    lastFocusedElement = document.activeElement;
+    elements.categoryEditorGrid.innerHTML = CATEGORY_EDITOR_ORDER.map((item) => {
+        const meta = SCHEDULE_CATEGORIES[item.key];
+        const currentValue = getCategoryLabel(item.key);
+        return `
+            <label class="category-editor-field">
+                <span class="category-editor-label">
+                    <span class="analytics-cat-dot" style="background: ${meta.color}" aria-hidden="true"></span>
+                    <span>${item.hint}</span>
+                </span>
+                <input class="field-input" type="text" name="${item.key}" maxlength="60" value="${escapeHtml(currentValue)}" required>
+            </label>
+        `;
+    }).join("");
+    elements.categoryModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    elements.categoryEditorGrid.querySelector("input")?.focus();
+}
+
+function closeCategoryModal() {
+    elements.categoryModal.hidden = true;
+    document.body.style.overflow = "";
+    lastFocusedElement?.focus();
+}
+
+function saveCategoryNames(event) {
+    event.preventDefault();
+    const formData = new FormData(elements.categoryForm);
+    if (!scheduleState.categoryNames) scheduleState.categoryNames = { ...DEFAULT_CATEGORY_NAMES };
+    CATEGORY_EDITOR_ORDER.forEach((item) => {
+        const prevName = getCategoryLabel(item.key);
+        const nextName = String(formData.get(item.key) || "").trim();
+        if (!nextName) return;
+        scheduleState.categoryNames[item.key] = nextName;
+        if (item.key === "pos1" || item.key === "pos2" || item.key === "pos3") {
+            scheduleState.posNames[item.key] = nextName;
+        }
+        if (nextName !== prevName) {
+            renameBlocksForCategory(item.key, prevName, nextName);
+        }
+    });
+    persistScheduleState();
+    closeCategoryModal();
+    renderSchedule();
+    renderAnalytics();
+    showToast("Categorias atualizadas.");
+}
+
+function resetCategoryNames() {
+    if (!confirm("Restaurar os nomes padrão de todas as categorias?")) return;
+    CATEGORY_EDITOR_ORDER.forEach((item) => {
+        const prevName = getCategoryLabel(item.key);
+        const nextName = DEFAULT_CATEGORY_NAMES[item.key];
+        scheduleState.categoryNames[item.key] = nextName;
+        if (item.key === "pos1" || item.key === "pos2" || item.key === "pos3") {
+            scheduleState.posNames[item.key] = nextName;
+        }
+        if (nextName !== prevName) {
+            renameBlocksForCategory(item.key, prevName, nextName);
+        }
+    });
+    persistScheduleState();
+    closeCategoryModal();
+    renderSchedule();
+    renderAnalytics();
+    showToast("Categorias restauradas para o padrão.");
+}
+
 function updateCategoryOptionLabels() {
     if (!elements.scheduleCategory) return;
-    ["pos1", "pos2", "pos3"].forEach((key) => {
+    Object.keys(DEFAULT_CATEGORY_NAMES).forEach((key) => {
         const opt = elements.scheduleCategory.querySelector(`option[value="${key}"]`);
-        if (opt) opt.textContent = scheduleState.posNames[key];
+        if (opt) opt.textContent = getCategoryLabel(key);
     });
 }
 
@@ -1563,7 +1704,7 @@ function syncTodayScheduleToTasks() {
             description: block.desc || `${todayInfo?.name || "Hoje"} · Cronograma semanal`,
             dueDate: today,
             priority: meta.priority,
-            tags: ["cronograma", meta.tag],
+            tags: ["cronograma", getCategoryLabel(block.cat).toLowerCase()],
             completed: Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]),
             createdAt: new Date().toISOString()
         });
@@ -1650,11 +1791,11 @@ function renderSchedule() {
 function renderScheduleKpis(stats, pct) {
     const posTotal = stats.pos1 + stats.pos2 + stats.pos3;
     const cards = [
-        { label: "Meditação", value: formatDurationHours(stats.meditacao), note: `${stats.meditacaoCount}x manhã`, color: "var(--cat-meditacao)" },
+        { label: getCategoryLabel("meditacao"), value: formatDurationHours(stats.meditacao), note: `${stats.meditacaoCount}x manhã`, color: "var(--cat-meditacao)" },
         { label: "3 Pós-Grad.", value: formatDurationHours(posTotal), note: stats.posplan ? `+ ${formatDurationHours(stats.posplan)} plan.` : "Distribuídas", color: "var(--cat-pos1)" },
-        { label: "Academia", value: `${stats.academiaCount}x / sem`, note: formatDurationHours(stats.academia), color: "var(--cat-academia)" },
-        { label: "CS2", value: formatDurationHours(stats.cs2), note: "Diário + FDS", color: "var(--cat-cs2)" },
-        { label: "Trabalho", value: formatDurationHours(stats.trabalho), note: "Seg–Qui 18h · Sex 12h", color: "var(--cat-trabalho)" },
+        { label: getCategoryLabel("academia"), value: `${stats.academiaCount}x / sem`, note: formatDurationHours(stats.academia), color: "var(--cat-academia)" },
+        { label: getCategoryLabel("cs2"), value: formatDurationHours(stats.cs2), note: "Diário + FDS", color: "var(--cat-cs2)" },
+        { label: getCategoryLabel("trabalho"), value: formatDurationHours(stats.trabalho), note: "Seg–Qui 18h · Sex 12h", color: "var(--cat-trabalho)" },
         { label: "Concluídos", value: `${pct}%`, note: `${stats.trackableDone} de ${stats.trackableTotal} blocos`, color: "var(--accent)" }
     ];
 
@@ -1716,9 +1857,9 @@ function renderSchedulePosGrid(stats = computeScheduleStats()) {
 }
 
 function renderScheduleFilters() {
-    elements.scheduleFilters.innerHTML = SCHEDULE_FILTERS.map((filter) => `
+    elements.scheduleFilters.innerHTML = getScheduleFilters().map((filter) => `
         <button class="schedule-filter-chip ${scheduleState.filter === filter.id ? "active" : ""}" type="button" data-schedule-filter="${filter.id}">
-            ${filter.label}
+            ${escapeHtml(filter.label)}
         </button>
     `).join("");
 
@@ -1759,6 +1900,9 @@ function renderScheduleDayCard(day, todayId) {
 
 function createScheduleBlockMarkup(dayId, block) {
     const meta = SCHEDULE_CATEGORIES[block.cat] || SCHEDULE_CATEGORIES.rotina;
+    const badgeLabel = (block.cat === "pos1" || block.cat === "pos2" || block.cat === "pos3")
+        ? meta.label
+        : getCategoryLabel(block.cat);
     const mins = calcDurationMinutes(block.start, block.end);
     const isDone = Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]);
 
@@ -1774,7 +1918,7 @@ function createScheduleBlockMarkup(dayId, block) {
                     <span>${block.start}–${block.end}</span>
                     <span>·</span>
                     <span>${formatDurationHours(mins)}</span>
-                    <span class="schedule-block-cat">${meta.label}</span>
+                    <span class="schedule-block-cat">${escapeHtml(badgeLabel)}</span>
                 </div>
                 <div class="schedule-block-title">${escapeHtml(block.title)}</div>
                 ${block.desc ? `<p class="schedule-block-desc">${escapeHtml(block.desc)}</p>` : ""}
@@ -1823,7 +1967,7 @@ function renderScheduleBoard() {
             <section class="schedule-group">
                 <div class="schedule-group-heading">
                     <span class="eyebrow">Sexta a Domingo · Meio expediente + Fim de semana</span>
-                    <small>Blocos práticos das pós, 4º e 5º treinos e CS2 livre</small>
+                    <small>Blocos práticos das pós, 4º e 5º treinos e jogos livres</small>
                 </div>
                 <div class="schedule-grid-weekend">
                     ${weekend.map((day) => renderScheduleDayCard(day, todayId)).join("")}
@@ -1879,12 +2023,7 @@ function getCurrentWeekRange() {
 }
 
 function getAnalyticsCategoryLabel(catKey) {
-    if (catKey === "pos1" || catKey === "pos2" || catKey === "pos3") {
-        return scheduleState.posNames[catKey] || SCHEDULE_CATEGORIES[catKey].label;
-    }
-    if (catKey === "meditacao") return "Meditação Espiritual";
-    if (catKey === "posplan") return "Planejamento das Pós";
-    return SCHEDULE_CATEGORIES[catKey]?.label || catKey;
+    return getCategoryLabel(catKey);
 }
 
 function computeAnalyticsReport() {
