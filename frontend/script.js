@@ -224,6 +224,7 @@ let lastFocusedElement = null;
 
 initializeTheme();
 initializeDate();
+ensureDailyScheduleTasks({ persist: false });
 initializeEvents();
 render();
 renderFinance();
@@ -276,7 +277,13 @@ function normalizeTask(task) {
         priority: task.priority || "normal",
         tags: Array.isArray(task.tags) ? task.tags : [],
         completed: task.completed ?? task.concluida ?? false,
-        createdAt: task.createdAt || new Date().toISOString()
+        createdAt: task.createdAt || new Date().toISOString(),
+        fromSchedule: Boolean(task.fromSchedule),
+        scheduleBlockId: task.scheduleBlockId || null,
+        scheduleMode: task.scheduleMode || null,
+        scheduleCat: task.scheduleCat || null,
+        scheduleStart: task.scheduleStart || null,
+        scheduleEnd: task.scheduleEnd || null
     };
 }
 
@@ -317,6 +324,7 @@ function initializeEvents() {
         if (event.key === "Enter") addQuickTask();
     });
     document.getElementById("clearCompleted").addEventListener("click", clearCompleted);
+    document.getElementById("restoreTodaySchedule").addEventListener("click", () => syncTodayScheduleToTasks({ includeDismissed: true }));
     document.getElementById("themeToggle").addEventListener("click", toggleTheme);
     document.getElementById("openFinanceModal").addEventListener("click", () => openFinanceModal());
     document.getElementById("emptyFinanceAdd").addEventListener("click", () => openFinanceModal());
@@ -391,7 +399,7 @@ function initializeEvents() {
     elements.scheduleForm.addEventListener("submit", saveScheduleBlock);
     document.getElementById("resetScheduleChecks").addEventListener("click", resetScheduleChecks);
     document.getElementById("restoreDefaultSchedule").addEventListener("click", restoreDefaultSchedule);
-    document.getElementById("syncTodayToTasks").addEventListener("click", syncTodayScheduleToTasks);
+    document.getElementById("syncTodayToTasks").addEventListener("click", () => syncTodayScheduleToTasks({ includeDismissed: true }));
     document.getElementById("openCategoryModal").addEventListener("click", openCategoryModal);
     document.getElementById("closeCategoryModal").addEventListener("click", closeCategoryModal);
     document.getElementById("cancelCategories").addEventListener("click", closeCategoryModal);
@@ -527,6 +535,7 @@ function applyDataPayload(data, { syncToCloud = false } = {}) {
     }
 
     setLocalUpdatedAt(data.updatedAt || new Date().toISOString());
+    ensureDailyScheduleTasks({ persist: false });
     render();
     renderFinance();
     renderSchedule();
@@ -626,9 +635,15 @@ function render() {
 
 function getVisibleTasks() {
     const today = todayKey();
+    const sortByDailyOrder = (list) => list.slice().sort((a, b) => {
+        if (a.scheduleStart && b.scheduleStart) return a.scheduleStart.localeCompare(b.scheduleStart);
+        if (a.scheduleStart) return -1;
+        if (b.scheduleStart) return 1;
+        return String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    });
 
     if (currentFilter === "today") {
-        return tasks.filter((task) => !task.completed && task.dueDate === today);
+        return sortByDailyOrder(tasks.filter((task) => !task.completed && task.dueDate === today));
     }
 
     if (currentFilter === "upcoming") {
@@ -636,10 +651,10 @@ function getVisibleTasks() {
     }
 
     if (currentFilter === "completed") {
-        return tasks.filter((task) => task.completed);
+        return sortByDailyOrder(tasks.filter((task) => task.completed));
     }
 
-    return tasks.filter((task) => !task.completed);
+    return sortByDailyOrder(tasks.filter((task) => !task.completed));
 }
 
 function createTaskMarkup(task) {
@@ -647,9 +662,13 @@ function createTaskMarkup(task) {
     const dueLabel = task.dueDate ? formatDueDate(task.dueDate) : "Sem vencimento";
     const priorityLabel = task.priority === "high" ? "Alta" : task.priority === "low" ? "Baixa" : "Normal";
     const isOverdue = !task.completed && task.dueDate && task.dueDate < todayKey();
+    const schedCatClass = task.scheduleCat ? `sched-cat-${task.scheduleCat}` : "";
+    const timePill = task.scheduleStart && task.scheduleEnd
+        ? `<span class="schedule-time-pill">${escapeHtml(task.scheduleStart)}–${escapeHtml(task.scheduleEnd)}</span>`
+        : "";
 
     return `
-        <article class="task-card priority-${task.priority} ${task.completed ? "completed" : ""} ${isOverdue ? "overdue" : ""}" data-task-id="${task.id}">
+        <article class="task-card priority-${task.priority} ${schedCatClass} ${task.completed ? "completed" : ""} ${isOverdue ? "overdue" : ""}" data-task-id="${task.id}">
             <button class="check-button" type="button" data-action="toggle" aria-label="${task.completed ? "Marcar como pendente" : "Concluir tarefa"}">
                 ${task.completed ? "✓" : ""}
             </button>
@@ -657,6 +676,7 @@ function createTaskMarkup(task) {
                 <h3 class="task-title">${escapeHtml(task.title)}</h3>
                 ${task.description ? `<p class="task-description">${escapeHtml(task.description)}</p>` : ""}
                 <div class="task-meta">
+                    ${timePill}
                     <span class="${isOverdue ? "overdue-label" : ""}">${isOverdue ? `Atrasada: ${dueLabel}` : dueLabel}</span>
                     <span class="priority-label">${priorityLabel}</span>
                     ${tags}
@@ -824,6 +844,18 @@ function addQuickTask() {
 
 function toggleTask(task) {
     task.completed = !task.completed;
+    if (task.scheduleBlockId) {
+        const mode = task.scheduleMode || scheduleState.mode;
+        const key = `${mode}:${task.scheduleBlockId}`;
+        if (task.completed) {
+            scheduleState.checked[key] = true;
+        } else {
+            delete scheduleState.checked[key];
+        }
+        localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(scheduleState));
+        renderSchedule();
+        renderAnalytics();
+    }
     persistTasks();
     render();
     showToast(task.completed ? "Tarefa concluída." : "Tarefa reaberta.");
@@ -831,6 +863,16 @@ function toggleTask(task) {
 
 function deleteTask(task) {
     if (!confirm(`Excluir “${task.title}”?`)) return;
+    if (task.scheduleBlockId && task.dueDate === todayKey()) {
+        if (!scheduleState.dismissedDaily || typeof scheduleState.dismissedDaily !== "object") {
+            scheduleState.dismissedDaily = {};
+        }
+        const today = todayKey();
+        const dismissed = new Set(scheduleState.dismissedDaily[today] || []);
+        dismissed.add(task.scheduleBlockId);
+        scheduleState.dismissedDaily = { [today]: [...dismissed] };
+        localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(scheduleState));
+    }
     tasks = tasks.filter((item) => item.id !== task.id);
     persistTasks();
     render();
@@ -1301,7 +1343,8 @@ function loadScheduleState() {
         posNames: { ...DEFAULT_POS_NAMES },
         categoryNames: { ...DEFAULT_CATEGORY_NAMES },
         plans: createDefaultSchedulePlans(DEFAULT_POS_NAMES),
-        checked: {}
+        checked: {},
+        dismissedDaily: {}
     };
     try {
         const saved = JSON.parse(localStorage.getItem(storageKey("cronograma-semanal")));
@@ -1374,7 +1417,8 @@ function loadScheduleState() {
             posNames,
             categoryNames,
             plans,
-            checked
+            checked,
+            dismissedDaily: saved.dismissedDaily && typeof saved.dismissedDaily === "object" ? saved.dismissedDaily : {}
         };
         if (upgraded || !hadCustomCategoryNames) {
             localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(loaded));
@@ -1434,8 +1478,11 @@ function getActivePlan() {
 
 function setScheduleMode(mode) {
     scheduleState.mode = mode === "presencial" ? "presencial" : "home";
+    ensureDailyScheduleTasks({ persist: true, replaceModeTasks: true });
     persistScheduleState();
+    render();
     renderSchedule();
+    renderAnalytics();
     showToast(scheduleState.mode === "home" ? "Modo Home Office ativado." : "Modo Presencial (+30m) ativado.");
 }
 
@@ -1459,10 +1506,23 @@ function selectScheduleDay(dayId) {
 
 function toggleScheduleBlock(blockId) {
     const key = `${scheduleState.mode}:${blockId}`;
-    if (scheduleState.checked[key]) {
-        delete scheduleState.checked[key];
-    } else {
+    const isNowDone = !scheduleState.checked[key];
+    if (isNowDone) {
         scheduleState.checked[key] = true;
+    } else {
+        delete scheduleState.checked[key];
+    }
+    const today = todayKey();
+    let touchedTask = false;
+    tasks.forEach((task) => {
+        if (task.dueDate === today && task.scheduleBlockId === blockId) {
+            task.completed = isNowDone;
+            touchedTask = true;
+        }
+    });
+    if (touchedTask) {
+        localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
+        render();
     }
     persistScheduleState();
     renderSchedule();
@@ -1479,7 +1539,15 @@ function resetScheduleChecks() {
     Object.keys(scheduleState.checked).forEach((key) => {
         if (key.startsWith(prefix)) delete scheduleState.checked[key];
     });
+    const today = todayKey();
+    tasks.forEach((task) => {
+        if (task.dueDate === today && task.fromSchedule) {
+            task.completed = false;
+        }
+    });
+    localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
     persistScheduleState();
+    render();
     renderSchedule();
     showToast("Checklist semanal zerado.");
 }
@@ -1492,7 +1560,10 @@ function restoreDefaultSchedule() {
     Object.keys(scheduleState.checked).forEach((key) => {
         if (key.startsWith(prefix)) delete scheduleState.checked[key];
     });
+    scheduleState.dismissedDaily = {};
+    ensureDailyScheduleTasks({ persist: true, replaceModeTasks: true });
     persistScheduleState();
+    render();
     renderSchedule();
     showToast("Cronograma padrão restaurado.");
 }
@@ -1517,7 +1588,9 @@ function commitRenamePos(posKey) {
             if (!scheduleState.categoryNames) scheduleState.categoryNames = { ...DEFAULT_CATEGORY_NAMES };
             scheduleState.categoryNames[posKey] = nextName;
             renameBlocksForCategory(posKey, prevName, nextName);
+            ensureDailyScheduleTasks({ persist: true });
             persistScheduleState();
+            render();
             showToast("Nome da pós atualizado.");
         }
     }
@@ -1583,8 +1656,10 @@ function saveCategoryNames(event) {
             renameBlocksForCategory(item.key, prevName, nextName);
         }
     });
+    ensureDailyScheduleTasks({ persist: true });
     persistScheduleState();
     closeCategoryModal();
+    render();
     renderSchedule();
     renderAnalytics();
     showToast("Categorias atualizadas.");
@@ -1603,8 +1678,10 @@ function resetCategoryNames() {
             renameBlocksForCategory(item.key, prevName, nextName);
         }
     });
+    ensureDailyScheduleTasks({ persist: true });
     persistScheduleState();
     closeCategoryModal();
+    render();
     renderSchedule();
     renderAnalytics();
     showToast("Categorias restauradas para o padrão.");
@@ -1696,8 +1773,10 @@ function saveScheduleBlock(event) {
     }
 
     plan[targetDay].sort((first, second) => first.start.localeCompare(second.start));
+    ensureDailyScheduleTasks({ persist: true });
     persistScheduleState();
     closeScheduleModal();
+    render();
     renderSchedule();
 }
 
@@ -1708,52 +1787,126 @@ function deleteScheduleBlock(dayId, blockId) {
     if (!block || !confirm(`Excluir “${block.title}” (${block.start}–${block.end})?`)) return;
     plan[dayId] = list.filter((item) => item.id !== blockId);
     delete scheduleState.checked[`${scheduleState.mode}:${blockId}`];
+    const today = todayKey();
+    tasks = tasks.filter((task) => !(task.dueDate === today && task.fromSchedule && task.scheduleBlockId === blockId));
+    localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
     persistScheduleState();
+    render();
     renderSchedule();
     showToast("Bloco removido.");
 }
 
-function syncTodayScheduleToTasks() {
+function ensureDailyScheduleTasks({ persist = false, includeDismissed = false, replaceModeTasks = false } = {}) {
+    const today = todayKey();
     const todayId = getCurrentWeekdayId();
     const todayInfo = SCHEDULE_DAYS.find((day) => day.id === todayId);
-    const todayBlocks = (getActivePlan()[todayId] || []).filter((block) => {
-        const meta = SCHEDULE_CATEGORIES[block.cat];
-        return meta && meta.trackable;
-    });
+    const activeMode = scheduleState.mode;
+    const todayBlocks = (getActivePlan()[todayId] || [])
+        .filter((block) => SCHEDULE_CATEGORIES[block.cat]?.trackable)
+        .slice()
+        .sort((first, second) => first.start.localeCompare(second.start));
 
-    if (!todayBlocks.length) {
-        showToast("Nenhum bloco principal encontrado para hoje.");
-        return;
+    if (includeDismissed && scheduleState.dismissedDaily?.[today]) {
+        delete scheduleState.dismissedDaily[today];
     }
+    const dismissedSet = new Set(scheduleState.dismissedDaily?.[today] || []);
+    const validIds = new Set(todayBlocks.map((block) => block.id));
 
-    const today = todayKey();
+    let changed = false;
+    const beforeLen = tasks.length;
+    tasks = tasks.filter((task) => {
+        if (!task.fromSchedule) return true;
+        if (task.dueDate < today && !task.completed) return false;
+        if (task.dueDate === today) {
+            if (replaceModeTasks && task.scheduleMode && task.scheduleMode !== activeMode && !task.completed) return false;
+            if (task.scheduleBlockId && !validIds.has(task.scheduleBlockId) && !task.completed) return false;
+        }
+        return true;
+    });
+    if (tasks.length !== beforeLen) changed = true;
+
     let added = 0;
     todayBlocks.forEach((block, index) => {
+        if (dismissedSet.has(block.id)) return;
         const meta = SCHEDULE_CATEGORIES[block.cat];
-        const taskTitle = `${block.start}–${block.end} · ${block.title}`;
-        const alreadyExists = tasks.some((item) => item.dueDate === today && item.title === taskTitle);
-        if (alreadyExists) return;
+        const catTag = getCategoryLabel(block.cat).toLowerCase();
+        const isChecked = Boolean(scheduleState.checked[`${activeMode}:${block.id}`]);
+        const legacyTitle = `${block.start}–${block.end} · ${block.title}`;
+
+        const existing = tasks.find((item) => (
+            item.dueDate === today && (
+                (item.scheduleBlockId && item.scheduleBlockId === block.id) ||
+                item.title === legacyTitle ||
+                (item.fromSchedule && item.title === block.title && item.scheduleStart === block.start)
+            )
+        ));
+
+        if (existing) {
+            if (
+                existing.title !== block.title ||
+                existing.description !== (block.desc || `${todayInfo?.name || "Hoje"} · Cronograma semanal`) ||
+                existing.scheduleStart !== block.start ||
+                existing.scheduleEnd !== block.end ||
+                existing.scheduleCat !== block.cat ||
+                existing.scheduleMode !== activeMode ||
+                existing.scheduleBlockId !== block.id ||
+                existing.completed !== isChecked
+            ) {
+                existing.title = block.title;
+                existing.description = block.desc || `${todayInfo?.name || "Hoje"} · Cronograma semanal`;
+                existing.priority = meta.priority;
+                existing.tags = ["rotina", catTag];
+                existing.fromSchedule = true;
+                existing.scheduleBlockId = block.id;
+                existing.scheduleMode = activeMode;
+                existing.scheduleCat = block.cat;
+                existing.scheduleStart = block.start;
+                existing.scheduleEnd = block.end;
+                existing.completed = isChecked;
+                changed = true;
+            }
+            return;
+        }
+
         tasks.push({
             id: Date.now() + index + Math.random(),
-            title: taskTitle,
+            title: block.title,
             description: block.desc || `${todayInfo?.name || "Hoje"} · Cronograma semanal`,
             dueDate: today,
             priority: meta.priority,
-            tags: ["cronograma", getCategoryLabel(block.cat).toLowerCase()],
-            completed: Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]),
-            createdAt: new Date().toISOString()
+            tags: ["rotina", catTag],
+            completed: isChecked,
+            createdAt: new Date().toISOString(),
+            fromSchedule: true,
+            scheduleBlockId: block.id,
+            scheduleMode: activeMode,
+            scheduleCat: block.cat,
+            scheduleStart: block.start,
+            scheduleEnd: block.end
         });
         added += 1;
+        changed = true;
     });
 
-    if (!added) {
-        showToast("Os blocos de hoje já estão na aba Tarefas.");
+    if (changed && persist) {
+        localStorage.setItem(storageKey("tarefas"), JSON.stringify(tasks));
+    }
+    return { added, changed, totalTodayBlocks: todayBlocks.length };
+}
+
+function syncTodayScheduleToTasks({ includeDismissed = true } = {}) {
+    const result = ensureDailyScheduleTasks({ persist: true, includeDismissed, replaceModeTasks: true });
+    if (!result.totalTodayBlocks) {
+        showToast("Nenhum bloco principal encontrado para hoje.");
         return;
     }
-
+    if (!result.added && !result.changed) {
+        showToast("Sua rotina de hoje já está sincronizada na tela Hoje.");
+        return;
+    }
     persistTasks();
     render();
-    showToast(`${added} bloco(s) de hoje enviados para Tarefas.`);
+    showToast(result.added ? `${result.added} item(ns) da rotina adicionados em Hoje.` : "Rotina de hoje atualizada.");
 }
 
 function computeScheduleStats() {

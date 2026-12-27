@@ -1077,6 +1077,13 @@ select:focus-visible {
     font-size: 12px;
 }
 
+.section-heading-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+}
+
 .text-button {
     padding: 4px 0;
     background: transparent;
@@ -1122,6 +1129,23 @@ select:focus-visible {
 
 .task-card.overdue {
     border-left-color: var(--danger);
+}
+
+.task-card.sched-cat-meditacao { border-left-color: var(--cat-meditacao); }
+.task-card.sched-cat-trabalho  { border-left-color: var(--cat-trabalho); }
+.task-card.sched-cat-pos1      { border-left-color: var(--cat-pos1); }
+.task-card.sched-cat-pos2      { border-left-color: var(--cat-pos2); }
+.task-card.sched-cat-pos3      { border-left-color: var(--cat-pos3); }
+.task-card.sched-cat-posplan   { border-left-color: var(--cat-pos1); }
+.task-card.sched-cat-academia  { border-left-color: var(--cat-academia); }
+.task-card.sched-cat-cs2       { border-left-color: var(--cat-cs2); }
+
+.task-meta .schedule-time-pill {
+    border-color: var(--line);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
 }
 
 .task-card.completed {

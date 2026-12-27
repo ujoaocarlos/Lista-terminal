@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#f5f5f2">
     <link rel="icon" type="image/svg+xml" href="app-icon.svg?v=2">
     <title>Minha lista | Tarefas</title>
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 
 <body>
@@ -132,7 +132,10 @@
                         <h2 id="listTitle">Tarefas de hoje</h2>
                         <p id="listHint">Uma coisa de cada vez.</p>
                     </div>
-                    <button class="text-button" id="clearCompleted" type="button">Limpar concluídas</button>
+                    <div class="section-heading-actions">
+                        <button class="text-button" id="restoreTodaySchedule" type="button">Sincronizar rotina de hoje</button>
+                        <button class="text-button" id="clearCompleted" type="button">Limpar concluídas</button>
+                    </div>
                 </div>
                 <div class="task-list" id="taskList"></div>
                 <div class="empty-state" id="emptyState" hidden>
@@ -221,7 +224,7 @@
                         <p class="page-subtitle">Trabalho (Seg–Qui 07:30–18h · Sex até 12h), 3 pós de programação, meditação matinal, academia, jogos e guarda do sábado (pôr do sol a pôr do sol).</p>
                     </div>
                     <div class="schedule-header-actions">
-                        <button class="secondary-button" id="syncTodayToTasks" type="button">Enviar hoje p/ Tarefas</button>
+                        <button class="secondary-button" id="syncTodayToTasks" type="button">Sincronizar com Hoje</button>
                         <button class="primary-button header-add" id="openScheduleModal" type="button">
                             <span aria-hidden="true">+</span>
                             Novo bloco
@@ -578,7 +581,7 @@
     </div>
 
     <div class="toast" id="notification" role="status" aria-live="polite"></div>
-    <script src="script.js?v=7"></script>
+    <script src="script.js?v=8"></script>
 </body>
 
 </html>
