@@ -20,7 +20,7 @@
             <div class="auth-heading">
                 <p class="eyebrow">Seu espaço pessoal</p>
                 <h1 id="authTitle">Entrar na sua conta</h1>
-                <p id="authSubtitle">Acesse suas tarefas e finanças de qualquer dispositivo.</p>
+                <p id="authSubtitle">Acesse suas tarefas, cronograma e finanças de qualquer dispositivo.</p>
             </div>
             <form id="authForm">
                 <label class="field-label" for="authEmail">E-mail</label>
@@ -50,11 +50,15 @@
                 </span>
             </a>
 
-            <nav class="filter-nav" aria-label="Filtrar tarefas">
+            <nav class="filter-nav" aria-label="Meu espaço">
                 <p class="eyebrow">Meu espaço</p>
                 <button class="nav-item app-nav active" type="button" data-view="tasks">
                     <span>Tarefas</span>
                     <span class="nav-count">M</span>
+                </button>
+                <button class="nav-item app-nav" type="button" data-view="schedule">
+                    <span>Cronograma</span>
+                    <span class="nav-count" id="scheduleNavCount">7d</span>
                 </button>
                 <button class="nav-item app-nav" type="button" data-view="finance">
                     <span>Finanças pessoais</span>
@@ -221,11 +225,87 @@
                     <div class="empty-state" id="financeEmptyState" hidden><div class="empty-mark" aria-hidden="true">R$</div><h2>Nenhum lançamento neste mês.</h2><p>Adicione suas receitas e despesas para começar.</p><button class="secondary-button" id="emptyFinanceAdd" type="button">Adicionar lançamento</button></div>
                 </section>
             </section>
+
+            <section class="schedule-view" id="scheduleView" hidden>
+                <header class="page-header schedule-header">
+                    <div>
+                        <p class="eyebrow" id="scheduleModeLabel">Rotina semanal · Home Office</p>
+                        <h1>Cronograma semanal</h1>
+                        <p class="page-subtitle">Trabalho (Seg–Qui 07:30–18h · Sex até 12h), 3 pós de programação, meditação matinal, academia e CS2.</p>
+                    </div>
+                    <div class="schedule-header-actions">
+                        <button class="secondary-button" id="syncTodayToTasks" type="button">Enviar hoje p/ Tarefas</button>
+                        <button class="primary-button header-add" id="openScheduleModal" type="button">
+                            <span aria-hidden="true">+</span>
+                            Novo bloco
+                        </button>
+                    </div>
+                </header>
+
+                <div class="schedule-toolbar">
+                    <div class="schedule-toolbar-group">
+                        <div class="segmented-control" role="group" aria-label="Modo de rotina">
+                            <button class="segmented-btn active" id="modeHomeBtn" type="button" data-schedule-mode="home">Home Office</button>
+                            <button class="segmented-btn" id="modePresencialBtn" type="button" data-schedule-mode="presencial">Presencial (+30m)</button>
+                        </div>
+                        <div class="segmented-control schedule-view-toggle" role="group" aria-label="Visualização do cronograma">
+                            <button class="segmented-btn active" id="viewWeekBtn" type="button" data-schedule-layout="week">Semana</button>
+                            <button class="segmented-btn" id="viewDayBtn" type="button" data-schedule-layout="day">Por dia</button>
+                        </div>
+                    </div>
+                    <div class="schedule-toolbar-group">
+                        <button class="text-button" id="resetScheduleChecks" type="button">Resetar checklist</button>
+                        <button class="text-button" id="restoreDefaultSchedule" type="button">Restaurar padrão</button>
+                    </div>
+                </div>
+
+                <section class="schedule-kpis" id="scheduleKpis" aria-label="Resumo semanal de horas"></section>
+
+                <section class="finance-panel schedule-pos-panel" aria-labelledby="schedulePosTitle">
+                    <div class="section-heading">
+                        <div>
+                            <h2 id="schedulePosTitle">Distribuição das 3 Pós-Graduações</h2>
+                            <p>Regra de 1 pós por dia útil (sem troca de contexto): teoria + prática. Clique em "Renomear" para atualizar o nome da 3ª pós.</p>
+                        </div>
+                        <span class="dashboard-period" id="schedulePosBadge">9h00 / semana</span>
+                    </div>
+                    <div class="schedule-pos-grid" id="schedulePosGrid"></div>
+                </section>
+
+                <div class="schedule-filters" id="scheduleFilters" role="tablist" aria-label="Filtrar categorias do cronograma"></div>
+
+                <nav class="schedule-day-tabs" id="scheduleDayTabs" aria-label="Selecionar dia da semana" hidden></nav>
+
+                <div class="schedule-board" id="scheduleBoard"></div>
+
+                <section class="finance-panel schedule-rules-panel">
+                    <div class="section-heading">
+                        <div>
+                            <h2>Boas práticas da rotina</h2>
+                            <p>Pequenas regras para sustentar trabalho longo, 3 pós, treino e CS2 sem esgotamento.</p>
+                        </div>
+                    </div>
+                    <div class="schedule-rules-grid">
+                        <article class="schedule-rule-card">
+                            <strong>1. Meditação primeiro</strong>
+                            <p>Comece o dia em silêncio antes de abrir notificações ou o trabalho — isso sustenta o foco no expediente longo de Seg–Qui.</p>
+                        </article>
+                        <article class="schedule-rule-card">
+                            <strong>2. CS2 com hora de corte</strong>
+                            <p>Jogue depois do bloco de estudo cumprido e evite iniciar nova partida competitiva após <strong id="scheduleCsCutoff">22:05</strong> nos dias úteis para preservar o sono.</p>
+                        </article>
+                        <article class="schedule-rule-card">
+                            <strong>3. Quarta e Sexta estratégicas</strong>
+                            <p>Quarta off da academia recupera o corpo e libera a maior noite útil de estudos + CS2. Sexta livre após 12h absorve prática de código sem invadir sua sexta à noite.</p>
+                        </article>
+                    </div>
+                </section>
+            </section>
         </main>
     </div>
 
     <div class="modal-backdrop" id="financeModal" hidden>
-        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="financeModalTitle">
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="financeModalTitle" tabindex="-1">
             <div class="modal-header"><div><p class="eyebrow">Finanças pessoais</p><h2 id="financeModalTitle">Novo lançamento</h2></div><button class="close-button" id="closeFinanceModal" type="button" aria-label="Fechar">×</button></div>
             <form id="financeForm">
                 <label class="field-label" for="financeDescription">Descrição <span>*</span></label>
@@ -239,7 +319,7 @@
     </div>
 
     <div class="modal-backdrop" id="taskModal" hidden>
-        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle" tabindex="-1">
             <div class="modal-header">
                 <div>
                     <p class="eyebrow">Nova tarefa</p>
@@ -275,6 +355,71 @@
                 <div class="modal-actions">
                     <button class="secondary-button" id="cancelTask" type="button">Cancelar</button>
                     <button class="primary-button" type="submit">Salvar tarefa</button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    <div class="modal-backdrop" id="scheduleModal" hidden>
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle" tabindex="-1">
+            <div class="modal-header">
+                <div>
+                    <p class="eyebrow">Cronograma semanal</p>
+                    <h2 id="scheduleModalTitle">Novo bloco</h2>
+                </div>
+                <button class="close-button" id="closeScheduleModal" type="button" aria-label="Fechar">×</button>
+            </div>
+            <form id="scheduleForm">
+                <div class="form-grid">
+                    <div>
+                        <label class="field-label" for="scheduleDay">Dia da semana</label>
+                        <select class="field-input" id="scheduleDay" name="day">
+                            <option value="seg">Segunda-feira</option>
+                            <option value="ter">Terça-feira</option>
+                            <option value="qua">Quarta-feira</option>
+                            <option value="qui">Quinta-feira</option>
+                            <option value="sex">Sexta-feira</option>
+                            <option value="sab">Sábado</option>
+                            <option value="dom">Domingo</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="field-label" for="scheduleCategory">Categoria</label>
+                        <select class="field-input" id="scheduleCategory" name="category">
+                            <option value="meditacao">Meditação espiritual</option>
+                            <option value="trabalho">Trabalho</option>
+                            <option value="pos1">Pós 1 (PHP / Java)</option>
+                            <option value="pos2">Pós 2 (Full Stack)</option>
+                            <option value="pos3">Pós 3 (Programação)</option>
+                            <option value="posplan">Planejamento Pós</option>
+                            <option value="academia">Academia</option>
+                            <option value="cs2">CS2</option>
+                            <option value="rotina">Rotina / Sono</option>
+                            <option value="lazer">Lazer livre</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-grid">
+                    <div>
+                        <label class="field-label" for="scheduleStart">Início <span>*</span></label>
+                        <input class="field-input" id="scheduleStart" name="start" type="time" required>
+                    </div>
+                    <div>
+                        <label class="field-label" for="scheduleEnd">Fim <span>*</span></label>
+                        <input class="field-input" id="scheduleEnd" name="end" type="time" required>
+                    </div>
+                </div>
+
+                <label class="field-label" for="scheduleTitle">Título <span>*</span></label>
+                <input class="field-input" id="scheduleTitle" name="title" type="text" maxlength="100" placeholder="Ex.: Academia — Treino A, CS2, Pós PHP/Java" required>
+
+                <label class="field-label" for="scheduleDesc">Detalhes <small>opcional</small></label>
+                <textarea class="field-input" id="scheduleDesc" name="desc" rows="3" maxlength="220" placeholder="Notas rápidas ou meta do bloco"></textarea>
+
+                <div class="modal-actions">
+                    <button class="secondary-button" id="cancelSchedule" type="button">Cancelar</button>
+                    <button class="primary-button" type="submit">Salvar bloco</button>
                 </div>
             </form>
         </section>

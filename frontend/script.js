@@ -54,7 +54,26 @@ const elements = {
     comparisonDirection: document.getElementById("comparisonDirection"),
     comparisonBar: document.getElementById("comparisonBar"),
     currentMonthSpent: document.getElementById("currentMonthSpent"),
-    previousMonthSpent: document.getElementById("previousMonthSpent")
+    previousMonthSpent: document.getElementById("previousMonthSpent"),
+    scheduleView: document.getElementById("scheduleView"),
+    scheduleModal: document.getElementById("scheduleModal"),
+    scheduleForm: document.getElementById("scheduleForm"),
+    scheduleModalTitle: document.getElementById("scheduleModalTitle"),
+    scheduleDay: document.getElementById("scheduleDay"),
+    scheduleCategory: document.getElementById("scheduleCategory"),
+    scheduleStart: document.getElementById("scheduleStart"),
+    scheduleEnd: document.getElementById("scheduleEnd"),
+    scheduleTitle: document.getElementById("scheduleTitle"),
+    scheduleDesc: document.getElementById("scheduleDesc"),
+    scheduleModeLabel: document.getElementById("scheduleModeLabel"),
+    scheduleKpis: document.getElementById("scheduleKpis"),
+    schedulePosBadge: document.getElementById("schedulePosBadge"),
+    schedulePosGrid: document.getElementById("schedulePosGrid"),
+    scheduleFilters: document.getElementById("scheduleFilters"),
+    scheduleDayTabs: document.getElementById("scheduleDayTabs"),
+    scheduleBoard: document.getElementById("scheduleBoard"),
+    scheduleCsCutoff: document.getElementById("scheduleCsCutoff"),
+    scheduleNavCount: document.getElementById("scheduleNavCount")
 };
 
 const counts = {
@@ -89,20 +108,64 @@ const hasSupabaseConfig = Boolean(window.supabase && supabaseConfig.url && supab
 const supabaseClient = hasSupabaseConfig ? window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey) : null;
 const authRedirectUrl = supabaseConfig.siteUrl || `${window.location.origin}${window.location.pathname}`;
 
+const SCHEDULE_DAYS = [
+    { id: "seg", short: "Seg", name: "Segunda-feira", jsDay: 1, group: "workweek", subtitle: "Expediente 07:30–18h · Treino A" },
+    { id: "ter", short: "Ter", name: "Terça-feira", jsDay: 2, group: "workweek", subtitle: "Expediente 07:30–18h · Treino B" },
+    { id: "qua", short: "Qua", name: "Quarta-feira", jsDay: 3, group: "workweek", subtitle: "Descanso da academia · +CS2" },
+    { id: "qui", short: "Qui", name: "Quinta-feira", jsDay: 4, group: "workweek", subtitle: "Expediente 07:30–18h · Treino C" },
+    { id: "sex", short: "Sex", name: "Sexta-feira", jsDay: 5, group: "weekend", subtitle: "Trabalho até 12h · Noite livre" },
+    { id: "sab", short: "Sáb", name: "Sábado", jsDay: 6, group: "weekend", subtitle: "Estudo + 5º treino pela manhã" },
+    { id: "dom", short: "Dom", name: "Domingo", jsDay: 0, group: "weekend", subtitle: "Descanso real · Zero aula pesada" }
+];
+
+const SCHEDULE_CATEGORIES = {
+    meditacao: { label: "Meditação", filterGroup: "meditacao", tag: "meditação", priority: "high", trackable: true },
+    trabalho: { label: "Trabalho", filterGroup: "trabalho", tag: "trabalho", priority: "normal", trackable: true },
+    pos1: { label: "Pós 1", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
+    pos2: { label: "Pós 2", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
+    pos3: { label: "Pós 3", filterGroup: "pos", tag: "pós-graduação", priority: "high", trackable: true },
+    posplan: { label: "Planejamento", filterGroup: "pos", tag: "pós-graduação", priority: "normal", trackable: true },
+    academia: { label: "Academia", filterGroup: "academia", tag: "academia", priority: "normal", trackable: true },
+    cs2: { label: "CS2", filterGroup: "cs2", tag: "cs2", priority: "low", trackable: true },
+    rotina: { label: "Rotina", filterGroup: "rotina", tag: "rotina", priority: "low", trackable: false },
+    lazer: { label: "Lazer", filterGroup: "rotina", tag: "lazer", priority: "low", trackable: false }
+};
+
+const SCHEDULE_FILTERS = [
+    { id: "all", label: "Tudo" },
+    { id: "meditacao", label: "Meditação" },
+    { id: "pos", label: "3 Pós-Graduações" },
+    { id: "academia", label: "Academia" },
+    { id: "cs2", label: "CS2" },
+    { id: "trabalho", label: "Trabalho" },
+    { id: "rotina", label: "Rotina & Lazer" }
+];
+
+const DEFAULT_POS_NAMES = {
+    pos1: "Pós 1: PHP / Java",
+    pos2: "Pós 2: Full Stack",
+    pos3: "Pós 3: Programação"
+};
+
+let activeUserId = null;
 let tasks = loadTasks();
 let transactions = loadTransactions();
 let budgets = loadBudgets();
-let activeUserId = null;
+let scheduleState = loadScheduleState();
 let currentFilter = "today";
 let currentView = "tasks";
 let editingTaskId = null;
+let editingScheduleRef = null;
+let editingPosKey = null;
 let toastTimer;
+let lastFocusedElement = null;
 
 initializeTheme();
 initializeDate();
 initializeEvents();
 render();
 renderFinance();
+renderSchedule();
 initializeAuth();
 
 function loadTasks() {
@@ -163,7 +226,7 @@ function initializeEvents() {
             currentFilter = button.dataset.filter;
             document.querySelectorAll(".task-filters .nav-item").forEach((item) => item.classList.remove("active"));
             button.classList.add("active");
-            document.querySelector('.app-nav[data-view="tasks"]').classList.add("active");
+            if (currentView !== "tasks") switchView("tasks");
             render();
         });
     });
@@ -178,6 +241,7 @@ function initializeEvents() {
     document.addEventListener("keydown", (event) => {
         if (event.key === "Escape" && !elements.taskModal.hidden) closeModal();
         if (event.key === "Escape" && !elements.financeModal.hidden) closeFinanceModal();
+        if (event.key === "Escape" && !elements.scheduleModal.hidden) closeScheduleModal();
     });
 
     elements.taskForm.addEventListener("submit", saveTaskFromForm);
@@ -205,6 +269,32 @@ function initializeEvents() {
     authElements.resend.addEventListener("click", resendConfirmation);
     authElements.google.addEventListener("click", signInWithGoogle);
     authElements.logout.addEventListener("click", logout);
+
+    document.querySelectorAll("[data-schedule-mode]").forEach((button) => {
+        button.addEventListener("click", () => setScheduleMode(button.dataset.scheduleMode));
+    });
+    document.querySelectorAll("[data-schedule-layout]").forEach((button) => {
+        button.addEventListener("click", () => setScheduleLayout(button.dataset.scheduleLayout));
+    });
+    document.getElementById("openScheduleModal").addEventListener("click", () => openScheduleModal());
+    document.getElementById("closeScheduleModal").addEventListener("click", closeScheduleModal);
+    document.getElementById("cancelSchedule").addEventListener("click", closeScheduleModal);
+    elements.scheduleModal.addEventListener("click", (event) => {
+        if (event.target === elements.scheduleModal) closeScheduleModal();
+    });
+    elements.scheduleForm.addEventListener("submit", saveScheduleBlock);
+    document.getElementById("resetScheduleChecks").addEventListener("click", resetScheduleChecks);
+    document.getElementById("restoreDefaultSchedule").addEventListener("click", restoreDefaultSchedule);
+    document.getElementById("syncTodayToTasks").addEventListener("click", syncTodayScheduleToTasks);
+
+    let scheduleLastMobile = window.innerWidth <= 600;
+    window.addEventListener("resize", () => {
+        const nowMobile = window.innerWidth <= 600;
+        if (nowMobile !== scheduleLastMobile && !editingPosKey) {
+            scheduleLastMobile = nowMobile;
+            if (currentView === "schedule") renderSchedule();
+        }
+    });
 }
 
 async function initializeAuth() {
@@ -233,8 +323,10 @@ function updateAuthState(session) {
         tasks = loadTasks();
         transactions = loadTransactions();
         budgets = loadBudgets();
+        scheduleState = loadScheduleState();
         render();
         renderFinance();
+        renderSchedule();
     }
 }
 
@@ -269,7 +361,7 @@ function toggleAuthMode() {
     authMode = authMode === "login" ? "signup" : "login";
     const isSignup = authMode === "signup";
     authElements.title.textContent = isSignup ? "Criar sua conta" : "Entrar na sua conta";
-    authElements.subtitle.textContent = isSignup ? "Crie seu espaço pessoal para sincronizar seus dados." : "Acesse suas tarefas e finanças de qualquer dispositivo.";
+    authElements.subtitle.textContent = isSignup ? "Crie seu espaço pessoal para sincronizar seus dados." : "Acesse suas tarefas, cronograma e finanças de qualquer dispositivo.";
     authElements.submit.textContent = isSignup ? "Criar conta" : "Entrar";
     authElements.toggle.textContent = isSignup ? "Já tenho uma conta" : "Criar uma conta";
     authElements.forgot.hidden = isSignup;
@@ -368,7 +460,10 @@ function switchView(view) {
         item.hidden = view !== "tasks";
     });
     elements.financeView.hidden = view !== "finance";
+    elements.scheduleView.hidden = view !== "schedule";
     if (view === "finance") renderFinance();
+    if (view === "schedule") renderSchedule();
+    updateProgress();
 }
 
 function initializeTheme() {
@@ -433,9 +528,10 @@ function createTaskMarkup(task) {
     const tags = task.tags.map((tag) => `<span>${escapeHtml(tag)}</span>`).join("");
     const dueLabel = task.dueDate ? formatDueDate(task.dueDate) : "Sem vencimento";
     const priorityLabel = task.priority === "high" ? "Alta" : task.priority === "low" ? "Baixa" : "Normal";
+    const isOverdue = !task.completed && task.dueDate && task.dueDate < todayKey();
 
     return `
-        <article class="task-card priority-${task.priority} ${task.completed ? "completed" : ""}" data-task-id="${task.id}">
+        <article class="task-card priority-${task.priority} ${task.completed ? "completed" : ""} ${isOverdue ? "overdue" : ""}" data-task-id="${task.id}">
             <button class="check-button" type="button" data-action="toggle" aria-label="${task.completed ? "Marcar como pendente" : "Concluir tarefa"}">
                 ${task.completed ? "✓" : ""}
             </button>
@@ -443,7 +539,7 @@ function createTaskMarkup(task) {
                 <h3 class="task-title">${escapeHtml(task.title)}</h3>
                 ${task.description ? `<p class="task-description">${escapeHtml(task.description)}</p>` : ""}
                 <div class="task-meta">
-                    <span>${dueLabel}</span>
+                    <span class="${isOverdue ? "overdue-label" : ""}">${isOverdue ? `Atrasada: ${dueLabel}` : dueLabel}</span>
                     <span class="priority-label">${priorityLabel}</span>
                     ${tags}
                 </div>
@@ -484,6 +580,17 @@ function updateCounts() {
 }
 
 function updateProgress() {
+    if (currentView === "schedule") {
+        const stats = computeScheduleStats();
+        const percentage = stats.trackableTotal ? Math.round((stats.trackableDone / stats.trackableTotal) * 100) : 0;
+        elements.progressText.textContent = `${percentage}%`;
+        elements.progressBar.style.width = `${percentage}%`;
+        elements.progressMessage.textContent = stats.trackableTotal
+            ? `${stats.trackableDone} de ${stats.trackableTotal} bloco(s) na semana.`
+            : "Nenhum bloco no cronograma.";
+        return;
+    }
+
     const completed = tasks.filter((task) => task.completed).length;
     const percentage = tasks.length ? Math.round((completed / tasks.length) * 100) : 0;
 
@@ -519,6 +626,7 @@ function updateEmptyState(taskCount) {
 }
 
 function openModal(task = null) {
+    lastFocusedElement = document.activeElement;
     editingTaskId = task?.id || null;
     elements.modalTitle.textContent = task ? "Editar tarefa" : "O que precisa ser feito?";
     elements.taskForm.reset();
@@ -542,6 +650,7 @@ function closeModal() {
     elements.taskModal.hidden = true;
     document.body.style.overflow = "";
     editingTaskId = null;
+    lastFocusedElement?.focus();
 }
 
 function saveTaskFromForm(event) {
@@ -747,8 +856,8 @@ function renderTransactionList(monthTransactions) {
 
     elements.transactionList.innerHTML = visibleTransactions.map(createTransactionMarkup).join("");
     elements.financeEmptyState.hidden = visibleTransactions.length > 0;
-    elements.transactionList.querySelectorAll("[data-transaction-id]").forEach((item) => {
-        item.addEventListener("click", () => deleteTransaction(item.dataset.transactionId));
+    elements.transactionList.querySelectorAll("[data-action=delete]").forEach((button) => {
+        button.addEventListener("click", () => deleteTransaction(button.closest("[data-transaction-id]").dataset.transactionId));
     });
 }
 
@@ -758,7 +867,7 @@ function createTransactionMarkup(transaction) {
         <span class="transaction-symbol ${transaction.type}">${transaction.type === "income" ? "↑" : "↓"}</span>
         <div class="transaction-details"><strong>${escapeHtml(transaction.description)}</strong><small>${formatDate(transaction.date)} · ${escapeHtml(transaction.category)}${transaction.payment ? ` · ${escapeHtml(transaction.payment)}` : ""}</small></div>
         <strong class="transaction-amount ${transaction.type}">${sign} ${formatMoney(transaction.amount)}</strong>
-        <button class="icon-button delete" type="button" aria-label="Excluir lançamento">×</button>
+        <button class="icon-button delete" type="button" data-action="delete" aria-label="Excluir lançamento">×</button>
     </article>`;
 }
 
@@ -773,6 +882,7 @@ function renderCategoryChart(monthTransactions) {
 }
 
 function openFinanceModal() {
+    lastFocusedElement = document.activeElement;
     elements.financeForm.reset();
     document.getElementById("financeDate").value = todayKey();
     elements.financeModal.hidden = false;
@@ -783,6 +893,7 @@ function openFinanceModal() {
 function closeFinanceModal() {
     elements.financeModal.hidden = true;
     document.body.style.overflow = "";
+    lastFocusedElement?.focus();
 }
 
 function saveTransaction(event) {
@@ -885,4 +996,735 @@ function escapeHtml(value) {
     const container = document.createElement("div");
     container.textContent = value;
     return container.innerHTML;
+}
+
+/* =========================================================
+   Cronograma Semanal
+   ========================================================= */
+function getCurrentWeekdayId() {
+    const jsDay = new Date().getDay();
+    return (SCHEDULE_DAYS.find((item) => item.jsDay === jsDay) || SCHEDULE_DAYS[0]).id;
+}
+
+function createDefaultSchedulePlans(posNames = DEFAULT_POS_NAMES) {
+    const names = { ...DEFAULT_POS_NAMES, ...posNames };
+    return {
+        home: {
+            seg: [
+                { id: "seg-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Silêncio, oração/respiração e intenção para a semana" },
+                { id: "seg-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Hidratação, café e preparo antes do expediente" },
+                { id: "seg-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
+                { id: "seg-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino A", desc: "Corte imediato do trabalho para zerar o estresse" },
+                { id: "seg-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Refeição pós-treino leve antes de estudar" },
+                { id: "seg-6", start: "19:50", end: "21:05", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações dos pontos-chave" },
+                { id: "seg-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas (última fila até 22:05)" },
+                { id: "seg-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Desligar telas às 23:00 (7h de sono até 06:00)" }
+            ],
+            ter: [
+                { id: "ter-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Presença e clareza mental antes do trabalho" },
+                { id: "ter-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Rotina matinal sem pressa" },
+                { id: "ter-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
+                { id: "ter-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino B", desc: "2º treino da semana" },
+                { id: "ter-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Recuperação pós-treino" },
+                { id: "ter-6", start: "19:50", end: "21:05", cat: "pos2", title: names.pos2, desc: "Aulas gravadas + anotações rápidas" },
+                { id: "ter-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas competitivas/Premier" },
+                { id: "ter-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00" }
+            ],
+            qua: [
+                { id: "qua-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Recarga espiritual no meio da semana" },
+                { id: "qua-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Início de dia tranquilo" },
+                { id: "qua-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
+                { id: "qua-4", start: "18:00", end: "18:45", cat: "rotina", title: "Descanso, Banho & Jantar", desc: "Dia off da academia para recuperação muscular" },
+                { id: "qua-5", start: "18:45", end: "20:30", cat: "pos3", title: names.pos3, desc: "Bloco principal da 3ª pós: aulas gravadas + anotações" },
+                { id: "qua-6", start: "20:30", end: "22:45", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "Maior janela útil da semana: 2 a 3 partidas completas" },
+                { id: "qua-7", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00" }
+            ],
+            qui: [
+                { id: "qui-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Manutenção do foco na reta final dos dias cheios" },
+                { id: "qui-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Último dia de expediente longo" },
+                { id: "qui-3", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho", desc: "Expediente principal (com pausa de almoço)" },
+                { id: "qui-4", start: "18:00", end: "19:10", cat: "academia", title: "Academia — Treino C", desc: "3º treino após descanso de quarta" },
+                { id: "qui-5", start: "19:10", end: "19:50", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino e pausa rápida" },
+                { id: "qui-6", start: "19:50", end: "21:05", cat: "pos3", title: names.pos3, desc: "Bloco prático: exercícios, código e revisão de Quarta" },
+                { id: "qui-7", start: "21:05", end: "22:45", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "qui-8", start: "22:45", end: "23:00", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 23:00 — amanhã o trabalho termina às 12h" }
+            ],
+            sex: [
+                { id: "sex-1", start: "06:00", end: "06:30", cat: "meditacao", title: "Meditação Espiritual", desc: "Gratidão pela semana concluída" },
+                { id: "sex-2", start: "06:30", end: "07:30", cat: "rotina", title: "Café da manhã & Preparo", desc: "Preparo para o meio expediente" },
+                { id: "sex-3", start: "07:30", end: "12:00", cat: "trabalho", title: "Trabalho (Meio Período)", desc: "Expediente encerra ao meio-dia" },
+                { id: "sex-4", start: "12:00", end: "13:30", cat: "rotina", title: "Almoço & Descanso", desc: "Almoço tranquilo + breve pausa pós-trabalho" },
+                { id: "sex-5", start: "13:30", end: "15:15", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades de PHP/Java" },
+                { id: "sex-6", start: "15:15", end: "15:45", cat: "rotina", title: "Café / Pré-treino", desc: "Transição para o treino" },
+                { id: "sex-7", start: "15:45", end: "17:00", cat: "academia", title: "Academia — Treino D", desc: "4º treino sem pressa e academia mais vazia" },
+                { id: "sex-8", start: "17:00", end: "18:00", cat: "rotina", title: "Banho & Jantar", desc: "Abertura oficial do fim de semana" },
+                { id: "sex-9", start: "18:00", end: "22:00", cat: "cs2", title: "CS2 — Sexta à Noite", desc: "4h livres para grindar Premier ou jogar com squad" },
+                { id: "sex-10", start: "22:00", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Flexível para sair, descansar ou estender no CS2" }
+            ],
+            sab: [
+                { id: "sab-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Sessão matinal mais calma e profunda" },
+                { id: "sab-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Manhã tranquila" },
+                { id: "sab-3", start: "09:30", end: "11:15", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos práticos e revisões de Full Stack" },
+                { id: "sab-4", start: "11:15", end: "12:30", cat: "academia", title: "Academia — Treino E", desc: "5º treino: meta semanal de estudos e treino batida" },
+                { id: "sab-5", start: "12:30", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso merecido" },
+                { id: "sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "CS2 — Tarde Gamer", desc: "3h30 livres sem pendências" },
+                { id: "sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Vida social, família, descanso ou mais CS2" }
+            ],
+            dom: [
+                { id: "dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
+                { id: "dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
+                { id: "dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
+                { id: "dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "CS2 — Sessão de Domingo", desc: "4h livres para treino de mira e partidas" },
+                { id: "dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
+                { id: "dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+            ]
+        },
+        presencial: {
+            seg: [
+                { id: "p-seg-1", start: "05:35", end: "06:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Acordar em silêncio antes do trânsito e do celular" },
+                { id: "p-seg-2", start: "06:05", end: "06:55", cat: "rotina", title: "Café, Banho & Mochila", desc: "Levar roupa da academia para ir direto às 18h" },
+                { id: "p-seg-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
+                { id: "p-seg-4", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho Presencial", desc: "Expediente principal (com pausa de almoço)" },
+                { id: "p-seg-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento → Academia", desc: "Ir direto evita perder o embalo em casa" },
+                { id: "p-seg-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino A", desc: "Treino objetivo e intenso de 60 min" },
+                { id: "p-seg-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Refeição prática pós-treino" },
+                { id: "p-seg-8", start: "20:05", end: "21:15", cat: "pos1", title: names.pos1, desc: "Aulas gravadas + anotações" },
+                { id: "p-seg-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "Aquecimento + 1 a 2 partidas (última fila até 21:55)" },
+                { id: "p-seg-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 (~6h45 de sono)" }
+            ],
+            ter: [
+                { id: "p-ter-1", start: "05:35", end: "06:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Paz e centramento antes de sair" },
+                { id: "p-ter-2", start: "06:05", end: "06:55", cat: "rotina", title: "Café & Preparo", desc: "Separar bolsa da academia" },
+                { id: "p-ter-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
+                { id: "p-ter-4", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho Presencial", desc: "Expediente principal (com almoço)" },
+                { id: "p-ter-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento → Academia", desc: "Ida direta ao treino" },
+                { id: "p-ter-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino B", desc: "2º treino focado de 60 min" },
+                { id: "p-ter-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Pós-treino rápido" },
+                { id: "p-ter-8", start: "20:05", end: "21:15", cat: "pos2", title: names.pos2, desc: "Aulas gravadas + anotações" },
+                { id: "p-ter-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "p-ter-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50" }
+            ],
+            qua: [
+                { id: "p-qua-1", start: "05:35", end: "06:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Recarga espiritual no meio da semana" },
+                { id: "p-qua-2", start: "06:05", end: "06:55", cat: "rotina", title: "Café & Preparo", desc: "Rotina matinal" },
+                { id: "p-qua-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
+                { id: "p-qua-4", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho Presencial", desc: "Expediente principal (com almoço)" },
+                { id: "p-qua-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento (Volta)", desc: "Retorno direto para casa (dia off de treino)" },
+                { id: "p-qua-6", start: "18:30", end: "19:10", cat: "rotina", title: "Banho & Jantar Cedo", desc: "Recuperação muscular no meio da semana" },
+                { id: "p-qua-7", start: "19:10", end: "21:00", cat: "pos3", title: names.pos3, desc: "Bloco principal da 3ª pós: aulas + anotações" },
+                { id: "p-qua-8", start: "21:00", end: "22:35", cat: "cs2", title: "CS2 — Sessão Estendida", desc: "2 partidas tranquilas no meio da semana" },
+                { id: "p-qua-9", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50" }
+            ],
+            qui: [
+                { id: "p-qui-1", start: "05:35", end: "06:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Foco na reta final dos dias longos" },
+                { id: "p-qui-2", start: "06:05", end: "06:55", cat: "rotina", title: "Café & Preparo", desc: "Bolsa de treino pronta" },
+                { id: "p-qui-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
+                { id: "p-qui-4", start: "07:30", end: "18:00", cat: "trabalho", title: "Trabalho Presencial", desc: "Último dia cheio da semana" },
+                { id: "p-qui-5", start: "18:00", end: "18:30", cat: "rotina", title: "Deslocamento → Academia", desc: "Ir direto do trabalho" },
+                { id: "p-qui-6", start: "18:30", end: "19:30", cat: "academia", title: "Academia — Treino C", desc: "3º treino focado de 60 min" },
+                { id: "p-qui-7", start: "19:30", end: "20:05", cat: "rotina", title: "Banho & Jantar", desc: "Recuperação rápida" },
+                { id: "p-qui-8", start: "20:05", end: "21:15", cat: "pos3", title: names.pos3, desc: "Bloco prático: exercícios e revisão de Quarta" },
+                { id: "p-qui-9", start: "21:15", end: "22:35", cat: "cs2", title: "CS2 — Sessão Noturna", desc: "1 a 2 partidas competitivas" },
+                { id: "p-qui-10", start: "22:35", end: "22:50", cat: "rotina", title: "Desacelerar & Dormir", desc: "Dormir às 22:50 — sexta termina às 12h" }
+            ],
+            sex: [
+                { id: "p-sex-1", start: "05:35", end: "06:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Gratidão pela semana" },
+                { id: "p-sex-2", start: "06:05", end: "06:55", cat: "rotina", title: "Café & Preparo", desc: "Última ida presencial da semana" },
+                { id: "p-sex-3", start: "06:55", end: "07:30", cat: "rotina", title: "Deslocamento (Ida)", desc: "Trajeto até o trabalho" },
+                { id: "p-sex-4", start: "07:30", end: "12:00", cat: "trabalho", title: "Trabalho (Meio Período)", desc: "Saída ao meio-dia" },
+                { id: "p-sex-5", start: "12:00", end: "12:30", cat: "rotina", title: "Deslocamento (Volta)", desc: "Retorno para casa" },
+                { id: "p-sex-6", start: "12:30", end: "13:45", cat: "rotina", title: "Almoço & Descanso", desc: "Almoço tranquilo + breve pausa" },
+                { id: "p-sex-7", start: "13:45", end: "15:35", cat: "pos1", title: names.pos1, desc: "Bloco prático: código, projetos e atividades em PHP/Java" },
+                { id: "p-sex-8", start: "15:35", end: "16:00", cat: "rotina", title: "Café / Pré-treino", desc: "Transição para o treino" },
+                { id: "p-sex-9", start: "16:00", end: "17:15", cat: "academia", title: "Academia — Treino D", desc: "4º treino sem pressa" },
+                { id: "p-sex-10", start: "17:15", end: "18:15", cat: "rotina", title: "Banho & Jantar", desc: "Início oficial do fim de semana" },
+                { id: "p-sex-11", start: "18:15", end: "22:15", cat: "cs2", title: "CS2 — Sexta à Noite", desc: "4h livres para jogar sem culpa" },
+                { id: "p-sex-12", start: "22:15", end: "23:30", cat: "lazer", title: "Lazer Livre / Social", desc: "Noite flexível" }
+            ],
+            sab: [
+                { id: "p-sab-1", start: "08:00", end: "08:35", cat: "meditacao", title: "Meditação Espiritual", desc: "Manhã calma e profunda" },
+                { id: "p-sab-2", start: "08:35", end: "09:30", cat: "rotina", title: "Café da Manhã Reforçado", desc: "Sem pressa" },
+                { id: "p-sab-3", start: "09:30", end: "11:20", cat: "pos2", title: names.pos2, desc: "Bloco prático: projetos e revisão de Full Stack" },
+                { id: "p-sab-4", start: "11:20", end: "12:35", cat: "academia", title: "Academia — Treino E", desc: "5º treino da semana concluído" },
+                { id: "p-sab-5", start: "12:35", end: "14:00", cat: "rotina", title: "Banho & Almoço de Sábado", desc: "Descanso" },
+                { id: "p-sab-6", start: "14:00", end: "17:30", cat: "cs2", title: "CS2 — Tarde Gamer", desc: "3h30 livres de partidas" },
+                { id: "p-sab-7", start: "17:30", end: "23:30", cat: "lazer", title: "Fim de Tarde & Noite Livres", desc: "Lazer, amigos, família ou mais CS2" }
+            ],
+            dom: [
+                { id: "p-dom-1", start: "08:30", end: "09:05", cat: "meditacao", title: "Meditação Espiritual", desc: "Conexão espiritual, silêncio e renovação" },
+                { id: "p-dom-2", start: "09:05", end: "12:30", cat: "lazer", title: "Manhã Livre / Família", desc: "Descanso ativo, leitura ou família" },
+                { id: "p-dom-3", start: "12:30", end: "14:00", cat: "rotina", title: "Almoço de Domingo", desc: "Almoço calmo e descanso" },
+                { id: "p-dom-4", start: "14:00", end: "18:00", cat: "cs2", title: "CS2 — Sessão de Domingo", desc: "4h livres para treino de mira e partidas" },
+                { id: "p-dom-5", start: "18:00", end: "20:00", cat: "rotina", title: "Jantar & Preparo da Semana", desc: "Organizar roupas, marmitas e mochila" },
+                { id: "p-dom-6", start: "20:00", end: "20:30", cat: "posplan", title: "Planejamento das 3 Pós", desc: "Checar prazos de provas/entregas e aulas da semana" },
+                { id: "p-dom-7", start: "20:30", end: "22:45", cat: "lazer", title: "Descanso Leve & Sono Cedo", desc: "Relaxar para começar segunda descansado" }
+            ]
+        }
+    };
+}
+
+function loadScheduleState() {
+    const fallback = {
+        mode: "home",
+        layout: "week",
+        filter: "all",
+        selectedDay: getCurrentWeekdayId(),
+        posNames: { ...DEFAULT_POS_NAMES },
+        plans: createDefaultSchedulePlans(DEFAULT_POS_NAMES),
+        checked: {}
+    };
+    try {
+        const saved = JSON.parse(localStorage.getItem(storageKey("cronograma-semanal")));
+        if (!saved || typeof saved !== "object") return fallback;
+        const posNames = { ...DEFAULT_POS_NAMES, ...(saved.posNames || {}) };
+        const defaultPlans = createDefaultSchedulePlans(posNames);
+        return {
+            mode: saved.mode === "presencial" ? "presencial" : "home",
+            layout: saved.layout === "day" ? "day" : "week",
+            filter: saved.filter || "all",
+            selectedDay: SCHEDULE_DAYS.some((d) => d.id === saved.selectedDay) ? saved.selectedDay : getCurrentWeekdayId(),
+            posNames,
+            plans: {
+                home: saved.plans?.home || defaultPlans.home,
+                presencial: saved.plans?.presencial || defaultPlans.presencial
+            },
+            checked: saved.checked && typeof saved.checked === "object" ? saved.checked : {}
+        };
+    } catch {
+        return fallback;
+    }
+}
+
+function persistScheduleState() {
+    localStorage.setItem(storageKey("cronograma-semanal"), JSON.stringify(scheduleState));
+}
+
+function calcDurationMinutes(start, end) {
+    if (!start || !end) return 0;
+    const [sh, sm] = start.split(":").map(Number);
+    const [eh, em] = end.split(":").map(Number);
+    if (Number.isNaN(sh) || Number.isNaN(eh)) return 0;
+    let diff = (eh * 60 + em) - (sh * 60 + sm);
+    if (diff < 0) diff += 24 * 60;
+    return diff;
+}
+
+function formatDurationHours(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    if (h === 0) return `${m}min`;
+    if (m === 0) return `${h}h00`;
+    return `${h}h${String(m).padStart(2, "0")}`;
+}
+
+function getActivePlan() {
+    return scheduleState.plans[scheduleState.mode];
+}
+
+function setScheduleMode(mode) {
+    scheduleState.mode = mode === "presencial" ? "presencial" : "home";
+    persistScheduleState();
+    renderSchedule();
+    showToast(scheduleState.mode === "home" ? "Modo Home Office ativado." : "Modo Presencial (+30m) ativado.");
+}
+
+function setScheduleLayout(layout) {
+    scheduleState.layout = layout === "day" ? "day" : "week";
+    persistScheduleState();
+    renderSchedule();
+}
+
+function setScheduleFilter(filterId) {
+    scheduleState.filter = filterId;
+    persistScheduleState();
+    renderSchedule();
+}
+
+function selectScheduleDay(dayId) {
+    scheduleState.selectedDay = dayId;
+    persistScheduleState();
+    renderSchedule();
+}
+
+function toggleScheduleBlock(blockId) {
+    const key = `${scheduleState.mode}:${blockId}`;
+    if (scheduleState.checked[key]) {
+        delete scheduleState.checked[key];
+    } else {
+        scheduleState.checked[key] = true;
+    }
+    persistScheduleState();
+    renderSchedule();
+}
+
+function resetScheduleChecks() {
+    const prefix = `${scheduleState.mode}:`;
+    const count = Object.keys(scheduleState.checked).filter((key) => key.startsWith(prefix)).length;
+    if (!count) {
+        showToast("Nenhum bloco marcado nesta semana.");
+        return;
+    }
+    if (!confirm("Desmarcar todos os blocos concluídos da semana?")) return;
+    Object.keys(scheduleState.checked).forEach((key) => {
+        if (key.startsWith(prefix)) delete scheduleState.checked[key];
+    });
+    persistScheduleState();
+    renderSchedule();
+    showToast("Checklist semanal zerado.");
+}
+
+function restoreDefaultSchedule() {
+    if (!confirm("Restaurar o cronograma padrão para o modo atual? As edições personalizadas serão substituídas.")) return;
+    const defaults = createDefaultSchedulePlans(scheduleState.posNames);
+    scheduleState.plans[scheduleState.mode] = defaults[scheduleState.mode];
+    const prefix = `${scheduleState.mode}:`;
+    Object.keys(scheduleState.checked).forEach((key) => {
+        if (key.startsWith(prefix)) delete scheduleState.checked[key];
+    });
+    persistScheduleState();
+    renderSchedule();
+    showToast("Cronograma padrão restaurado.");
+}
+
+function startRenamePos(posKey) {
+    editingPosKey = posKey;
+    renderSchedulePosGrid();
+    const input = document.getElementById(`posRenameInput-${posKey}`);
+    if (input) {
+        input.focus();
+        input.select();
+    }
+}
+
+function commitRenamePos(posKey) {
+    const input = document.getElementById(`posRenameInput-${posKey}`);
+    if (input) {
+        const nextName = input.value.trim();
+        const prevName = scheduleState.posNames[posKey];
+        if (nextName && nextName !== prevName) {
+            scheduleState.posNames[posKey] = nextName;
+            ["home", "presencial"].forEach((mode) => {
+                SCHEDULE_DAYS.forEach((day) => {
+                    (scheduleState.plans[mode][day.id] || []).forEach((block) => {
+                        if (block.cat === posKey && block.title === prevName) {
+                            block.title = nextName;
+                        }
+                    });
+                });
+            });
+            persistScheduleState();
+            showToast("Nome da pós atualizado.");
+        }
+    }
+    editingPosKey = null;
+    renderSchedule();
+}
+
+function updateCategoryOptionLabels() {
+    if (!elements.scheduleCategory) return;
+    ["pos1", "pos2", "pos3"].forEach((key) => {
+        const opt = elements.scheduleCategory.querySelector(`option[value="${key}"]`);
+        if (opt) opt.textContent = scheduleState.posNames[key];
+    });
+}
+
+function openScheduleModal(dayId = null, blockId = null) {
+    lastFocusedElement = document.activeElement;
+    updateCategoryOptionLabels();
+    elements.scheduleForm.reset();
+
+    if (dayId && blockId) {
+        const block = (getActivePlan()[dayId] || []).find((item) => item.id === blockId);
+        if (!block) return;
+        editingScheduleRef = { dayId, blockId };
+        elements.scheduleModalTitle.textContent = "Editar bloco";
+        elements.scheduleDay.value = dayId;
+        elements.scheduleCategory.value = block.cat;
+        elements.scheduleStart.value = block.start;
+        elements.scheduleEnd.value = block.end;
+        elements.scheduleTitle.value = block.title;
+        elements.scheduleDesc.value = block.desc || "";
+    } else {
+        editingScheduleRef = null;
+        elements.scheduleModalTitle.textContent = "Novo bloco";
+        elements.scheduleDay.value = dayId || scheduleState.selectedDay || getCurrentWeekdayId();
+        elements.scheduleCategory.value = "pos1";
+        elements.scheduleStart.value = "19:30";
+        elements.scheduleEnd.value = "20:45";
+    }
+
+    elements.scheduleModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    elements.scheduleTitle.focus();
+}
+
+function closeScheduleModal() {
+    elements.scheduleModal.hidden = true;
+    document.body.style.overflow = "";
+    editingScheduleRef = null;
+    lastFocusedElement?.focus();
+}
+
+function saveScheduleBlock(event) {
+    event.preventDefault();
+    const formData = new FormData(elements.scheduleForm);
+    const targetDay = formData.get("day");
+    const cat = formData.get("category");
+    const start = formData.get("start");
+    const end = formData.get("end");
+    const title = String(formData.get("title") || "").trim();
+    const desc = String(formData.get("desc") || "").trim();
+
+    if (!title || !start || !end) return;
+    const plan = getActivePlan();
+    if (!plan[targetDay]) plan[targetDay] = [];
+
+    if (editingScheduleRef) {
+        const { dayId: oldDay, blockId } = editingScheduleRef;
+        const oldList = plan[oldDay] || [];
+        const existingIndex = oldList.findIndex((item) => item.id === blockId);
+        if (existingIndex >= 0) {
+            const updated = { id: blockId, start, end, cat, title, desc };
+            if (oldDay === targetDay) {
+                oldList[existingIndex] = updated;
+            } else {
+                oldList.splice(existingIndex, 1);
+                plan[targetDay].push(updated);
+            }
+        }
+        showToast("Bloco atualizado.");
+    } else {
+        plan[targetDay].push({
+            id: `${targetDay}-${Date.now()}`,
+            start,
+            end,
+            cat,
+            title,
+            desc
+        });
+        showToast("Bloco adicionado ao cronograma.");
+    }
+
+    plan[targetDay].sort((first, second) => first.start.localeCompare(second.start));
+    persistScheduleState();
+    closeScheduleModal();
+    renderSchedule();
+}
+
+function deleteScheduleBlock(dayId, blockId) {
+    const plan = getActivePlan();
+    const list = plan[dayId] || [];
+    const block = list.find((item) => item.id === blockId);
+    if (!block || !confirm(`Excluir “${block.title}” (${block.start}–${block.end})?`)) return;
+    plan[dayId] = list.filter((item) => item.id !== blockId);
+    delete scheduleState.checked[`${scheduleState.mode}:${blockId}`];
+    persistScheduleState();
+    renderSchedule();
+    showToast("Bloco removido.");
+}
+
+function syncTodayScheduleToTasks() {
+    const todayId = getCurrentWeekdayId();
+    const todayInfo = SCHEDULE_DAYS.find((day) => day.id === todayId);
+    const todayBlocks = (getActivePlan()[todayId] || []).filter((block) => {
+        const meta = SCHEDULE_CATEGORIES[block.cat];
+        return meta && meta.trackable;
+    });
+
+    if (!todayBlocks.length) {
+        showToast("Nenhum bloco principal encontrado para hoje.");
+        return;
+    }
+
+    const today = todayKey();
+    let added = 0;
+    todayBlocks.forEach((block, index) => {
+        const meta = SCHEDULE_CATEGORIES[block.cat];
+        const taskTitle = `${block.start}–${block.end} · ${block.title}`;
+        const alreadyExists = tasks.some((item) => item.dueDate === today && item.title === taskTitle);
+        if (alreadyExists) return;
+        tasks.push({
+            id: Date.now() + index + Math.random(),
+            title: taskTitle,
+            description: block.desc || `${todayInfo?.name || "Hoje"} · Cronograma semanal`,
+            dueDate: today,
+            priority: meta.priority,
+            tags: ["cronograma", meta.tag],
+            completed: Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]),
+            createdAt: new Date().toISOString()
+        });
+        added += 1;
+    });
+
+    if (!added) {
+        showToast("Os blocos de hoje já estão na aba Tarefas.");
+        return;
+    }
+
+    persistTasks();
+    render();
+    showToast(`${added} bloco(s) de hoje enviados para Tarefas.`);
+}
+
+function computeScheduleStats() {
+    const plan = getActivePlan();
+    const stats = {
+        meditacao: 0, meditacaoCount: 0,
+        trabalho: 0,
+        pos1: 0, pos2: 0, pos3: 0, posplan: 0,
+        academia: 0, academiaCount: 0,
+        cs2: 0,
+        trackableTotal: 0,
+        trackableDone: 0,
+        posDays: { pos1: [], pos2: [], pos3: [] }
+    };
+
+    SCHEDULE_DAYS.forEach((day) => {
+        (plan[day.id] || []).forEach((block) => {
+            const mins = calcDurationMinutes(block.start, block.end);
+            const meta = SCHEDULE_CATEGORIES[block.cat];
+            if (block.cat === "meditacao") { stats.meditacao += mins; stats.meditacaoCount += 1; }
+            if (block.cat === "trabalho") stats.trabalho += mins;
+            if (block.cat === "pos1") { stats.pos1 += mins; if (!stats.posDays.pos1.includes(day.short)) stats.posDays.pos1.push(day.short); }
+            if (block.cat === "pos2") { stats.pos2 += mins; if (!stats.posDays.pos2.includes(day.short)) stats.posDays.pos2.push(day.short); }
+            if (block.cat === "pos3") { stats.pos3 += mins; if (!stats.posDays.pos3.includes(day.short)) stats.posDays.pos3.push(day.short); }
+            if (block.cat === "posplan") stats.posplan += mins;
+            if (block.cat === "academia") { stats.academia += mins; stats.academiaCount += 1; }
+            if (block.cat === "cs2") stats.cs2 += mins;
+            if (meta?.trackable) {
+                stats.trackableTotal += 1;
+                if (scheduleState.checked[`${scheduleState.mode}:${block.id}`]) {
+                    stats.trackableDone += 1;
+                }
+            }
+        });
+    });
+
+    return stats;
+}
+
+function renderSchedule() {
+    if (!elements.scheduleBoard) return;
+    const isHome = scheduleState.mode === "home";
+    const stats = computeScheduleStats();
+    const pct = stats.trackableTotal ? Math.round((stats.trackableDone / stats.trackableTotal) * 100) : 0;
+
+    elements.scheduleModeLabel.textContent = isHome ? "Rotina semanal · Home Office" : "Rotina semanal · Presencial (+30m)";
+    elements.scheduleCsCutoff.textContent = isHome ? "22:05" : "21:55";
+    if (elements.scheduleNavCount) {
+        elements.scheduleNavCount.textContent = stats.trackableDone ? `${pct}%` : "7d";
+    }
+
+    document.querySelectorAll("[data-schedule-mode]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.scheduleMode === scheduleState.mode);
+    });
+    document.querySelectorAll("[data-schedule-layout]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.scheduleLayout === scheduleState.layout);
+    });
+
+    renderScheduleKpis(stats, pct);
+    renderSchedulePosGrid(stats);
+    renderScheduleFilters();
+    renderScheduleBoard();
+    if (currentView === "schedule") updateProgress();
+}
+
+function renderScheduleKpis(stats, pct) {
+    const posTotal = stats.pos1 + stats.pos2 + stats.pos3;
+    const cards = [
+        { label: "Meditação", value: formatDurationHours(stats.meditacao), note: `${stats.meditacaoCount}x manhã`, color: "var(--cat-meditacao)" },
+        { label: "3 Pós-Grad.", value: formatDurationHours(posTotal), note: stats.posplan ? `+ ${formatDurationHours(stats.posplan)} plan.` : "Distribuídas", color: "var(--cat-pos1)" },
+        { label: "Academia", value: `${stats.academiaCount}x / sem`, note: formatDurationHours(stats.academia), color: "var(--cat-academia)" },
+        { label: "CS2", value: formatDurationHours(stats.cs2), note: "Diário + FDS", color: "var(--cat-cs2)" },
+        { label: "Trabalho", value: formatDurationHours(stats.trabalho), note: "Seg–Qui 18h · Sex 12h", color: "var(--cat-trabalho)" },
+        { label: "Concluídos", value: `${pct}%`, note: `${stats.trackableDone} de ${stats.trackableTotal} blocos`, color: "var(--accent)" }
+    ];
+
+    elements.scheduleKpis.innerHTML = cards.map((card) => `
+        <article class="schedule-kpi-card" style="--kpi-color: ${card.color}">
+            <span>${card.label}</span>
+            <strong>${card.value}</strong>
+            <small>${card.note}</small>
+        </article>
+    `).join("");
+}
+
+function renderSchedulePosGrid(stats = computeScheduleStats()) {
+    const posTotal = stats.pos1 + stats.pos2 + stats.pos3;
+    elements.schedulePosBadge.textContent = `${formatDurationHours(posTotal)} / semana`;
+
+    const items = [
+        { key: "pos1", color: "var(--cat-pos1)", mins: stats.pos1, days: stats.posDays.pos1, hint: "Aulas + Prática" },
+        { key: "pos2", color: "var(--cat-pos2)", mins: stats.pos2, days: stats.posDays.pos2, hint: "Aulas + Projeto" },
+        { key: "pos3", color: "var(--cat-pos3)", mins: stats.pos3, days: stats.posDays.pos3, hint: "Aulas + Revisão" }
+    ];
+
+    elements.schedulePosGrid.innerHTML = items.map((item) => {
+        const isEditing = editingPosKey === item.key;
+        return `
+            <article class="schedule-pos-card" style="--pos-color: ${item.color}">
+                <div class="schedule-pos-top">
+                    ${isEditing ? `
+                        <input class="field-input" id="posRenameInput-${item.key}" type="text" maxlength="60" value="${escapeHtml(scheduleState.posNames[item.key])}" data-pos-input="${item.key}">
+                    ` : `
+                        <span class="schedule-pos-name">${escapeHtml(scheduleState.posNames[item.key])}</span>
+                    `}
+                    <span class="schedule-pos-hours">${formatDurationHours(item.mins)}</span>
+                </div>
+                <div class="schedule-pos-meta">
+                    <span>${item.days.length ? item.days.join(" + ") : "Sem bloco"} · ${item.hint}</span>
+                    ${isEditing ? "" : `<button class="schedule-pos-rename" type="button" data-rename-pos="${item.key}">Renomear</button>`}
+                </div>
+            </article>
+        `;
+    }).join("");
+
+    elements.schedulePosGrid.querySelectorAll("[data-rename-pos]").forEach((btn) => {
+        btn.addEventListener("click", () => startRenamePos(btn.dataset.renamePos));
+    });
+    elements.schedulePosGrid.querySelectorAll("[data-pos-input]").forEach((input) => {
+        input.addEventListener("blur", () => commitRenamePos(input.dataset.posInput));
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                commitRenamePos(input.dataset.posInput);
+            }
+            if (event.key === "Escape") {
+                editingPosKey = null;
+                renderSchedulePosGrid();
+            }
+        });
+    });
+}
+
+function renderScheduleFilters() {
+    elements.scheduleFilters.innerHTML = SCHEDULE_FILTERS.map((filter) => `
+        <button class="schedule-filter-chip ${scheduleState.filter === filter.id ? "active" : ""}" type="button" data-schedule-filter="${filter.id}">
+            ${filter.label}
+        </button>
+    `).join("");
+
+    elements.scheduleFilters.querySelectorAll("[data-schedule-filter]").forEach((btn) => {
+        btn.addEventListener("click", () => setScheduleFilter(btn.dataset.scheduleFilter));
+    });
+}
+
+function renderScheduleDayCard(day, todayId) {
+    const plan = getActivePlan();
+    const allBlocks = (plan[day.id] || []).slice().sort((first, second) => first.start.localeCompare(second.start));
+    const visibleBlocks = scheduleState.filter === "all"
+        ? allBlocks
+        : allBlocks.filter((block) => SCHEDULE_CATEGORIES[block.cat]?.filterGroup === scheduleState.filter);
+
+    const trackable = allBlocks.filter((block) => SCHEDULE_CATEGORIES[block.cat]?.trackable);
+    const doneCount = trackable.filter((block) => scheduleState.checked[`${scheduleState.mode}:${block.id}`]).length;
+    const isToday = day.id === todayId;
+
+    return `
+        <article class="schedule-day-card ${isToday ? "is-today" : ""}" data-day-id="${day.id}">
+            <div class="schedule-day-header">
+                <div>
+                    <div class="schedule-day-title-row">
+                        <h3>${day.name}</h3>
+                        ${isToday ? `<span class="schedule-today-badge">Hoje</span>` : ""}
+                    </div>
+                    <p>${day.subtitle}</p>
+                </div>
+                <span class="schedule-day-progress">${doneCount}/${trackable.length}</span>
+            </div>
+            <div class="schedule-blocks">
+                ${visibleBlocks.length ? visibleBlocks.map((block) => createScheduleBlockMarkup(day.id, block)).join("") : `<p class="schedule-empty-day">Nenhum bloco nesta categoria.</p>`}
+            </div>
+        </article>
+    `;
+}
+
+function createScheduleBlockMarkup(dayId, block) {
+    const meta = SCHEDULE_CATEGORIES[block.cat] || SCHEDULE_CATEGORIES.rotina;
+    const mins = calcDurationMinutes(block.start, block.end);
+    const isDone = Boolean(scheduleState.checked[`${scheduleState.mode}:${block.id}`]);
+
+    return `
+        <div class="schedule-block cat-${block.cat} ${isDone ? "completed" : ""}" data-day-id="${dayId}" data-block-id="${block.id}">
+            ${meta.trackable ? `
+                <button class="schedule-check" type="button" data-sched-action="toggle" aria-label="${isDone ? "Desmarcar bloco" : "Concluir bloco"}">
+                    ${isDone ? "✓" : ""}
+                </button>
+            ` : `<span class="schedule-dot-spacer" aria-hidden="true">·</span>`}
+            <div class="schedule-block-body">
+                <div class="schedule-block-time">
+                    <span>${block.start}–${block.end}</span>
+                    <span>·</span>
+                    <span>${formatDurationHours(mins)}</span>
+                    <span class="schedule-block-cat">${meta.label}</span>
+                </div>
+                <div class="schedule-block-title">${escapeHtml(block.title)}</div>
+                ${block.desc ? `<p class="schedule-block-desc">${escapeHtml(block.desc)}</p>` : ""}
+            </div>
+            <div class="schedule-block-actions">
+                <button class="schedule-mini-btn" type="button" data-sched-action="edit" aria-label="Editar bloco">Editar</button>
+                <button class="schedule-mini-btn delete" type="button" data-sched-action="delete" aria-label="Excluir bloco">×</button>
+            </div>
+        </div>
+    `;
+}
+
+function renderScheduleBoard() {
+    const todayId = getCurrentWeekdayId();
+    const useDayLayout = window.innerWidth <= 600 || scheduleState.layout === "day";
+
+    if (useDayLayout) {
+        elements.scheduleDayTabs.hidden = false;
+        elements.scheduleDayTabs.innerHTML = SCHEDULE_DAYS.map((day) => `
+            <button class="schedule-day-tab ${scheduleState.selectedDay === day.id ? "active" : ""}" type="button" data-select-day="${day.id}">
+                ${day.short}${day.id === todayId ? " · Hoje" : ""}
+            </button>
+        `).join("");
+
+        elements.scheduleDayTabs.querySelectorAll("[data-select-day]").forEach((btn) => {
+            btn.addEventListener("click", () => selectScheduleDay(btn.dataset.selectDay));
+        });
+
+        const selected = SCHEDULE_DAYS.find((day) => day.id === scheduleState.selectedDay) || SCHEDULE_DAYS[0];
+        elements.scheduleBoard.innerHTML = renderScheduleDayCard(selected, todayId);
+    } else {
+        elements.scheduleDayTabs.hidden = true;
+        const workweek = SCHEDULE_DAYS.filter((day) => day.group === "workweek");
+        const weekend = SCHEDULE_DAYS.filter((day) => day.group === "weekend");
+
+        elements.scheduleBoard.innerHTML = `
+            <section class="schedule-group">
+                <div class="schedule-group-heading">
+                    <span class="eyebrow">Segunda a Quinta · Expediente 07:30 – 18:00</span>
+                    <small>Marque os blocos conforme concluir no dia</small>
+                </div>
+                <div class="schedule-grid-workweek">
+                    ${workweek.map((day) => renderScheduleDayCard(day, todayId)).join("")}
+                </div>
+            </section>
+            <section class="schedule-group">
+                <div class="schedule-group-heading">
+                    <span class="eyebrow">Sexta a Domingo · Meio expediente + Fim de semana</span>
+                    <small>Blocos práticos das pós, 4º e 5º treinos e CS2 livre</small>
+                </div>
+                <div class="schedule-grid-weekend">
+                    ${weekend.map((day) => renderScheduleDayCard(day, todayId)).join("")}
+                </div>
+            </section>
+        `;
+    }
+
+    elements.scheduleBoard.querySelectorAll("[data-sched-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const card = btn.closest("[data-block-id]");
+            if (!card) return;
+            const dayId = card.dataset.dayId;
+            const blockId = card.dataset.blockId;
+            const action = btn.dataset.schedAction;
+            if (action === "toggle") toggleScheduleBlock(blockId);
+            if (action === "edit") openScheduleModal(dayId, blockId);
+            if (action === "delete") deleteScheduleBlock(dayId, blockId);
+        });
+    });
 }
