@@ -197,6 +197,7 @@ let editingPosKey = null;
 let toastTimer;
 let cloudSyncTimer = null;
 let cloudSyncInFlight = false;
+let cloudDirty = false;
 let lastVisibilityCheck = Date.now();
 let lastFocusedElement = null;
 
@@ -325,6 +326,7 @@ function initializeEvents() {
     });
     elements.cloudForm.addEventListener("submit", connectAndSyncCloud);
     document.getElementById("toggleCloudToken").addEventListener("click", toggleCloudTokenVisibility);
+    document.getElementById("cloudCopyToken").addEventListener("click", copyCloudToken);
     document.getElementById("cloudPullNow").addEventListener("click", () => pullFromCloud({ forceApply: true }));
     document.getElementById("cloudPushNow").addEventListener("click", () => pushToCloud({ silent: false }));
     document.getElementById("cloudDisconnect").addEventListener("click", disconnectCloud);
@@ -332,10 +334,21 @@ function initializeEvents() {
     document.getElementById("emptySaveWeek").addEventListener("click", saveCurrentWeekSnapshot);
 
     window.addEventListener("online", () => {
-        if (cloudConfig.token) syncCloudNow({ silent: true });
+        if (cloudConfig.token) {
+            if (cloudDirty) {
+                pushToCloud({ silent: true });
+            } else {
+                syncCloudNow({ silent: true });
+            }
+        }
     });
+    window.addEventListener("pagehide", flushCloudPushKeepalive);
     document.addEventListener("visibilitychange", () => {
-        if (!document.hidden && cloudConfig.token && Date.now() - lastVisibilityCheck > 15000) {
+        if (document.hidden) {
+            flushCloudPushKeepalive();
+            return;
+        }
+        if (cloudConfig.token && Date.now() - lastVisibilityCheck > 15000) {
             lastVisibilityCheck = Date.now();
             syncCloudNow({ silent: true });
         }
@@ -404,10 +417,13 @@ function setLocalUpdatedAt(isoString) {
 
 function markLocalDataChanged(triggerCloud = true) {
     setLocalUpdatedAt(new Date().toISOString());
-    updateStorageStatus(true);
     if (triggerCloud && cloudConfig.token) {
+        cloudDirty = true;
+        updateStorageStatus(true);
         scheduleCloudPush();
+        return;
     }
+    updateStorageStatus(true);
 }
 
 function updateStorageStatus(justSaved = true) {
@@ -2280,6 +2296,44 @@ function toggleCloudTokenVisibility() {
     document.getElementById("toggleCloudToken").textContent = isPassword ? "Ocultar" : "Mostrar";
 }
 
+async function copyCloudToken() {
+    const token = cloudConfig.token || elements.cloudTokenInput.value.trim();
+    if (!token) {
+        setCloudMessage("Nenhum token configurado para copiar.");
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(token);
+        setCloudMessage("Token copiado! Agora cole no celular em 'Sincronizar na nuvem'.", "success");
+        showToast("Token copiado para a área de transferência.");
+    } catch {
+        elements.cloudTokenInput.type = "text";
+        elements.cloudTokenInput.focus();
+        elements.cloudTokenInput.select();
+        setCloudMessage("Selecione e copie o token exibido acima (Ctrl+C).", "success");
+    }
+}
+
+function flushCloudPushKeepalive() {
+    if (!cloudDirty || !cloudConfig.token || !cloudConfig.gistId) return;
+    clearTimeout(cloudSyncTimer);
+    cloudDirty = false;
+    try {
+        const content = JSON.stringify(buildDataPayload(), null, 2);
+        fetch(`https://api.github.com/gists/${encodeURIComponent(cloudConfig.gistId)}`, {
+            method: "PATCH",
+            keepalive: true,
+            headers: githubHeaders(cloudConfig.token),
+            body: JSON.stringify({
+                description: CLOUD_GIST_DESCRIPTION,
+                files: { [CLOUD_GIST_FILENAME]: { content } }
+            })
+        }).catch(() => {});
+    } catch {
+        // Ignore errors on unload
+    }
+}
+
 function githubHeaders(token) {
     return {
         Authorization: `Bearer ${token}`,
@@ -2354,7 +2408,7 @@ function scheduleCloudPush() {
     clearTimeout(cloudSyncTimer);
     cloudSyncTimer = setTimeout(() => {
         pushToCloud({ silent: true });
-    }, 1200);
+    }, 800);
 }
 
 async function pushToCloud({ silent = false } = {}) {
@@ -2368,6 +2422,7 @@ async function pushToCloud({ silent = false } = {}) {
         const payload = buildDataPayload();
         cloudConfig.gistId = await createOrUpdateCloudGist(cloudConfig.token, cloudConfig.gistId, payload);
         cloudConfig.lastSyncAt = new Date().toISOString();
+        cloudDirty = false;
         saveCloudConfig();
         updateCloudBadge("connected");
         updateStorageStatus(false);
